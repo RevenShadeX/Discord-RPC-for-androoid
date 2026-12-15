@@ -48,7 +48,12 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        registerReceiver(rpcStatusReceiver, IntentFilter(DiscordRpcService.ACTION_STATUS), Context.RECEIVER_NOT_EXPORTED)
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(rpcStatusReceiver, IntentFilter(DiscordRpcService.ACTION_STATUS), Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(rpcStatusReceiver, IntentFilter(DiscordRpcService.ACTION_STATUS))
+        }
     }
 
     override fun onPause() {
@@ -78,12 +83,12 @@ class MainActivity : Activity() {
 
         val statusPanel = panel()
         statusPanel.addView(label("CONNECTION / BUILD STATUS", 11f, mutedColor, true))
+        val savedRpcStatus = getSharedPreferences("rvnx_rpc_state", MODE_PRIVATE)
+            .getString("status", null)
         statusText = label(
-            when {
-                !DiscordNative.isAvailable -> "SDK MISSING"
-                !sdkHostReady -> "SDK ERROR"
-                else -> "STOPPED"
-            },
+            if (!DiscordNative.isAvailable) "SDK MISSING"
+            else if (!sdkHostReady) "SDK ERROR"
+            else savedRpcStatus ?: "STOPPED",
             14f, Color.rgb(255, 190, 90), true
         )
         statusPanel.addView(statusText)
