@@ -32,7 +32,8 @@ internal object DiscordNative {
         smallImage: String?,
         smallText: String?
     )
-    external fun nativeRunCallbacks()\n    external fun nativeClearPresence()
+    external fun nativeRunCallbacks()
+    external fun nativeClearPresence()
     external fun nativeShutdown()
 
     @JvmStatic
