@@ -5,6 +5,7 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -33,6 +34,8 @@ class MainActivity : Activity() {
     private lateinit var playingPanel: LinearLayout
     private lateinit var streamingPanel: LinearLayout
     private lateinit var typeSpinner: Spinner
+    private lateinit var presetSlotSpinner: Spinner
+    private lateinit var presetNameInput: EditText
     private var sdkHostReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,7 +52,8 @@ class MainActivity : Activity() {
         scroll.addView(root)
         setContentView(scroll)
 
-        root.addView(label("RVNX RPC", 30f, whiteColor, true))
+        root.addView(label("RVNX", 12f, Color.rgb(226, 91, 132), true))
+        root.addView(label("RPC CONTROL", 30f, whiteColor, true))
         root.addView(label("DISCORD ACTIVITY CONTROLLER", 11f, mutedColor, true).apply {
             setPadding(0, dp(4), 0, dp(20))
         })
@@ -94,6 +98,46 @@ class MainActivity : Activity() {
         }
         root.addView(typeSpinner, marginParams(bottom = 16))
 
+        val presetPanel = panel()
+        presetPanel.addView(label("PRESET LIBRARY", 12f, Color.rgb(226, 91, 132), true))
+        presetPanel.addView(label("5 slots per activity mode · saved only on this device", 12f, mutedColor, false))
+        presetSlotSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                (1..5).map { "PRESET SLOT 0$it" })
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    if (::presetNameInput.isInitialized) loadPreset(selectedMode())
+                }
+            }
+        }
+        presetPanel.addView(presetSlotSpinner, marginParams(bottom = 8))
+        presetNameInput = EditText(this).apply {
+            hint = "Preset name (e.g. Working, Gaming, Live)"
+            setHintTextColor(mutedColor)
+            setTextColor(whiteColor)
+            textSize = 14f
+            setSingleLine(true)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = roundedFill(Color.rgb(35, 27, 36), 12, Color.rgb(72, 48, 63))
+        }
+        presetPanel.addView(presetNameInput, marginParams(bottom = 10))
+        val presetActions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        presetActions.addView(actionButton("SAVE") {
+            savePreset(selectedMode())
+            Toast.makeText(this, "Preset saved in slot " + (presetSlotSpinner.selectedItemPosition + 1) + ".", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(5) })
+        presetActions.addView(actionButton("LOAD") {
+            loadPreset(selectedMode())
+            Toast.makeText(this, "Preset loaded.", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5); marginEnd = dp(5) })
+        presetActions.addView(actionButton("DELETE") {
+            deletePreset(selectedMode())
+            Toast.makeText(this, "Preset slot cleared.", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(5) })
+        presetPanel.addView(presetActions)
+        root.addView(presetPanel, marginParams(bottom = 16))
+
         playingPanel = panel()
         streamingPanel = panel()
         buildPlayingForm(playingPanel)
@@ -102,13 +146,6 @@ class MainActivity : Activity() {
         root.addView(streamingPanel, marginParams(bottom = 16))
         streamingPanel.visibility = View.GONE
 
-        val saveButton = actionButton("SAVE THIS PRESET") {
-            val mode = selectedMode()
-            savePreset(mode)
-            Toast.makeText(this, "${mode.replaceFirstChar { it.uppercase() }} preset saved on this phone.", Toast.LENGTH_SHORT).show()
-            statusText.text = "PRESET SAVED LOCALLY — RPC NOT CONNECTED"
-        }
-        root.addView(saveButton, marginParams(bottom = 10))
         root.addView(actionButton("START PLAYING RPC") { startPlayingRpc() }, marginParams(bottom = 8))
         root.addView(actionButton("STOP RPC") { stopRpc() }, marginParams(bottom = 12))
 
@@ -215,7 +252,7 @@ class MainActivity : Activity() {
             textSize = 14f
             setSingleLine(true)
             setPadding(dp(12), dp(9), dp(12), dp(9))
-            setBackgroundColor(Color.rgb(39, 30, 40))
+            background = roundedFill(Color.rgb(35, 27, 36), 12, Color.rgb(72, 48, 63))
         }
         fields[key] = edit
         parent.addView(edit, marginParams(bottom = 9))
@@ -226,7 +263,7 @@ class MainActivity : Activity() {
             text = if (optional) "$title — Not set" else "$title — Select"
             isAllCaps = false
             setTextColor(whiteColor)
-            setBackgroundColor(Color.rgb(39, 30, 40))
+            background = roundedFill(Color.rgb(35, 27, 36), 12, Color.rgb(72, 48, 63))
             setOnClickListener { chooseDateTime(key, title, optional) }
         }
         timeButtons[key] = button
@@ -269,36 +306,55 @@ class MainActivity : Activity() {
         }.show()
     }
 
+    private fun presetPrefix(mode: String): String =
+        "preset." + mode + "." + (presetSlotSpinner.selectedItemPosition + 1) + "."
+
     private fun savePreset(mode: String) {
         val prefs = getSharedPreferences("rvnx_rpc_presets", MODE_PRIVATE)
+        val prefix = presetPrefix(mode)
         val editor = prefs.edit()
+            .putBoolean(prefix + "saved", true)
+            .putString(prefix + "label", presetNameInput.text.toString().trim().ifBlank { "Preset " + (presetSlotSpinner.selectedItemPosition + 1) })
         fields.filterKeys { it.startsWith("$mode.") }.forEach { (key, value) ->
-            editor.putString(key, value.text.toString())
+            editor.putString(prefix + key.removePrefix("$mode."), value.text.toString())
         }
         timeButtons.keys.filter { it.startsWith("$mode.") }.forEach { key ->
-            editor.putString(key, fields[key]?.text?.toString() ?: "")
+            editor.putString(prefix + key.removePrefix("$mode."), fields[key]?.text?.toString() ?: "")
         }
         editor.apply()
     }
 
     private fun loadPreset(mode: String) {
+        if (!::presetSlotSpinner.isInitialized || !::presetNameInput.isInitialized) return
         val prefs = getSharedPreferences("rvnx_rpc_presets", MODE_PRIVATE)
+        val prefix = presetPrefix(mode)
+        presetNameInput.setText(prefs.getString(prefix + "label", "") ?: "")
         fields.filterKeys { it.startsWith("$mode.") }.forEach { (key, value) ->
-            value.setText(prefs.getString(key, "") ?: "")
+            value.setText(prefs.getString(prefix + key.removePrefix("$mode."), "") ?: "")
         }
         timeButtons.keys.filter { it.startsWith("$mode.") }.forEach { key ->
-            val saved = prefs.getString(key, "") ?: ""
+            val saved = prefs.getString(prefix + key.removePrefix("$mode."), "") ?: ""
             if (saved.isNotBlank()) {
                 fields[key] = EditText(this).apply { setText(saved) }
                 val date = saved.toLongOrNull()?.times(1000L)
                 timeButtons[key]?.text = date?.let {
-                    "${key.substringAfter('.')}: ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))}"
+                    (if (key.endsWith(".start")) "Start: " else "End: ") +
+                        DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))
                 } ?: key
             } else {
                 fields.remove(key)
                 timeButtons[key]?.text = if (key.endsWith(".end")) "End date & time (optional) — Not set" else "Start date & time (required) — Select"
             }
         }
+    }
+
+    private fun deletePreset(mode: String) {
+        val prefs = getSharedPreferences("rvnx_rpc_presets", MODE_PRIVATE)
+        val prefix = presetPrefix(mode)
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith(prefix) }.forEach { editor.remove(it) }
+        editor.apply()
+        loadPreset(mode)
     }
 
     private fun startPlayingRpc() {
@@ -372,7 +428,7 @@ class MainActivity : Activity() {
     private fun panel(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(15), dp(12), dp(15), dp(16))
-        setBackgroundColor(panelColor)
+        background = roundedFill(panelColor, 18, Color.rgb(66, 39, 54))
     }
 
     private fun actionButton(title: String, action: () -> Unit): Button =
@@ -380,8 +436,18 @@ class MainActivity : Activity() {
             text = title
             isAllCaps = false
             setTextColor(whiteColor)
-            setBackgroundColor(accentColor)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.rgb(128, 15, 51), Color.rgb(190, 28, 75))
+            ).apply { cornerRadius = dp(13).toFloat() }
             setOnClickListener { action() }
+        }
+
+    private fun roundedFill(fill: Int, radiusDp: Int, stroke: Int): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(fill)
+            cornerRadius = dp(radiusDp).toFloat()
+            setStroke(dp(1), stroke)
         }
 
     private fun label(textValue: String, size: Float, color: Int, bold: Boolean): TextView =
