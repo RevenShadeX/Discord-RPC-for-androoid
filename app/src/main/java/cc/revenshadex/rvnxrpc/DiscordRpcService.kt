@@ -48,7 +48,6 @@ class DiscordRpcService : Service() {
 
     private fun startRpc(intent: Intent, startId: Int) {
         if (active) {
-            stopSelf(startId)
             return
         }
 
