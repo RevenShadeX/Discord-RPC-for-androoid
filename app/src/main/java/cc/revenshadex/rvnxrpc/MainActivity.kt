@@ -42,6 +42,14 @@ class MainActivity : Activity() {
     private lateinit var presetNameInput: EditText
     private lateinit var presenceSpinner: Spinner
     private var sdkHostReady = false
+    private val presenceStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val result = intent?.getStringExtra(DiscordRpcService.EXTRA_STATUS_RESULT).orEmpty()
+            if (result.isNotBlank() && result != "OK") {
+                Toast.makeText(this@MainActivity, "Discord status could not be changed: $result", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     private val rpcStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             statusText.text = intent?.getStringExtra(DiscordRpcService.EXTRA_STATUS) ?: "STOPPED"
@@ -52,14 +60,17 @@ class MainActivity : Activity() {
         super.onResume()
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             registerReceiver(rpcStatusReceiver, IntentFilter(DiscordRpcService.ACTION_STATUS), Context.RECEIVER_NOT_EXPORTED)
+            registerReceiver(presenceStatusReceiver, IntentFilter(DiscordRpcService.ACTION_PRESENCE_STATUS), Context.RECEIVER_NOT_EXPORTED)
         } else {
             @Suppress("DEPRECATION")
             registerReceiver(rpcStatusReceiver, IntentFilter(DiscordRpcService.ACTION_STATUS))
+            registerReceiver(presenceStatusReceiver, IntentFilter(DiscordRpcService.ACTION_PRESENCE_STATUS))
         }
     }
 
     override fun onPause() {
         runCatching { unregisterReceiver(rpcStatusReceiver) }
+        runCatching { unregisterReceiver(presenceStatusReceiver) }
         super.onPause()
     }
 
