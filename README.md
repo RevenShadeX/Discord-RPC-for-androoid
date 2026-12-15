@@ -50,7 +50,7 @@ The APK is a debug-signed sideload build.
 
 - Kotlin foreground service owns the RPC lifecycle and keeps the controller active when the app screen is closed.
 - Native SDK calls and `discordpp::RunCallbacks()` are serialized on the service's worker thread.
-- The Android activity registers itself with `DiscordSocialSdkInit.setEngineActivity`, as required by Discord's Android setup.
+- A hidden application-scoped host Activity registers with `DiscordSocialSdkInit.setEngineActivity`, so the RPC binding is not tied to the editor screen.
 - If the official AAR is absent, the app reports that RPC is unavailable; it does not simulate a successful connection.
 - Android can still terminate a foreground service under exceptional system conditions. Discord presence may also take time to disappear after a process or device shutdown.
 
