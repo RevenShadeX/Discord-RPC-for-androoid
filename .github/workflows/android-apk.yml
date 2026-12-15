@@ -1,6 +1,8 @@
 name: Android APK
 
 on:
+  push:
+    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
@@ -10,6 +12,8 @@ jobs:
   build-debug-apk:
     name: Build Discord-enabled APK
     runs-on: ubuntu-latest
+    env:
+      HAS_SDK_URL: ${{ secrets.DISCORD_SDK_DOWNLOAD_URL != '' }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -37,18 +41,21 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
 
-      - name: Compile app sources before adding the native SDK
+      - name: Compile app sources (SDK-independent check)
         run: gradle --no-daemon assembleDebug
 
       - name: Extract only the official Android SDK AAR
+        if: env.HAS_SDK_URL == 'true'
         env:
           DISCORD_SDK_DOWNLOAD_URL: ${{ secrets.DISCORD_SDK_DOWNLOAD_URL }}
         run: python3 tools/extract_discord_aar.py
 
       - name: Build Discord-enabled debug APK
+        if: env.HAS_SDK_URL == 'true'
         run: gradle --no-daemon clean assembleDebug
 
       - name: Publish direct APK download
+        if: env.HAS_SDK_URL == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: rvnx-rpc-build-${{ github.run_number }}
@@ -57,3 +64,9 @@ jobs:
           make_latest: false
           files: app/build/outputs/apk/debug/app-debug.apk
           fail_on_unmatched_files: true
+
+      - name: Explain preview-only build
+        if: env.HAS_SDK_URL != 'true'
+        run: |
+          echo "The app sources compiled, but no Discord-enabled APK was published." >> "$GITHUB_STEP_SUMMARY"
+          echo "Add the DISCORD_SDK_DOWNLOAD_URL repository secret to build the real RPC APK." >> "$GITHUB_STEP_SUMMARY"
