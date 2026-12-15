@@ -308,19 +308,19 @@ class MainActivity : Activity() {
     }
 
     private fun addAssetPicker(parent: LinearLayout, key: String, title: String) {
-        parent.addView(actionButton(title) {
+        lateinit var pickerButton: Button
+        pickerButton = actionButton(title) {
             val mode = if (key.startsWith("playing.")) "playing" else "streaming"
             val appId = fields["$mode.application_id"]?.text?.toString()?.trim()
             if (appId.isNullOrBlank() || appId.toLongOrNull() == null) {
                 Toast.makeText(this, "Enter the Application ID first.", Toast.LENGTH_SHORT).show()
                 return@actionButton
             }
-            val pickerButton = parent.getChildAt(parent.childCount - 1) as? Button
-            pickerButton?.isEnabled = false
+            pickerButton.isEnabled = false
             Thread {
                 val result = DiscordAssetsRepository.fetch(this, appId)
                 runOnUiThread {
-                    pickerButton?.isEnabled = true
+                    pickerButton.isEnabled = true
                     result.fold(
                         onSuccess = { assets ->
                             if (assets.isEmpty()) Toast.makeText(this, "No uploaded assets found.", Toast.LENGTH_LONG).show()
@@ -332,7 +332,8 @@ class MainActivity : Activity() {
                     )
                 }
             }.start()
-        }, marginParams(bottom = 9))
+        }
+        parent.addView(pickerButton, marginParams(bottom = 9))
     }
 
     private fun addTimeField(parent: LinearLayout, key: String, title: String, optional: Boolean) {
