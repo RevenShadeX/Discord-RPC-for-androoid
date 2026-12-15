@@ -11,7 +11,11 @@
 #include <string>
 #include <thread>
 
+#if __has_include(<discord_partner_sdk/discordpp.h>)
 #include <discord_partner_sdk/discordpp.h>
+#else
+#include <discordpp.h>
+#endif
 
 namespace {
 constexpr char kTag[] = "RVNXDiscord";
