@@ -1,18 +1,14 @@
 name: Android APK
 
 on:
-  push:
-    branches: [ "main" ]
-  pull_request:
-    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-debug-apk:
-    name: Build debug APK
+    name: Build Discord-enabled APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -29,25 +25,32 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Verify preinstalled Android SDK
+      - name: Verify Android SDK
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           test -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" || find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
-      - name: Install Android platform and build tools
+      - name: Install Android build dependencies
         run: |
           yes | sdkmanager --licenses
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
 
-      - name: Build debug APK
-        run: gradle --no-daemon assembleDebug
+      - name: Extract only the official Android SDK AAR
+        env:
+          DISCORD_SDK_DOWNLOAD_URL: ${{ secrets.DISCORD_SDK_DOWNLOAD_URL }}
+        run: python3 tools/extract_discord_aar.py
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+      - name: Build Discord-enabled debug APK
+        run: gradle --no-daemon clean assembleDebug
+
+      - name: Publish direct APK download
+        uses: softprops/action-gh-release@v2
         with:
-          name: rvnx-rpc-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
+          tag_name: rvnx-rpc-build-${{ github.run_number }}
+          name: RVNX RPC APK build ${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          files: app/build/outputs/apk/debug/app-debug.apk
+          fail_on_unmatched_files: true
