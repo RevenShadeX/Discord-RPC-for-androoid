@@ -1,0 +1,171 @@
+package cc.revenshadex.rvnxrpc
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.os.Build
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.IBinder
+
+class DiscordRpcService : Service() {
+    companion object {
+        const val ACTION_START = "cc.revenshadex.rvnxrpc.START_RPC"
+        const val ACTION_STOP = "cc.revenshadex.rvnxrpc.STOP_RPC"
+        const val EXTRA_APP_ID = "application_id"
+        const val EXTRA_NAME = "activity_name"
+        const val EXTRA_DETAILS = "activity_details"
+        const val EXTRA_STATE = "activity_state"
+        const val EXTRA_START_MS = "start_timestamp_ms"
+        const val EXTRA_LARGE_IMAGE = "large_image"
+        const val EXTRA_LARGE_TEXT = "large_text"
+        const val EXTRA_SMALL_IMAGE = "small_image"
+        const val EXTRA_SMALL_TEXT = "small_text"
+        private const val CHANNEL_ID = "rvnx_rpc_status"
+        private const val NOTIFICATION_ID = 4711
+    }
+
+    private var workerThread: HandlerThread? = null
+    private var worker: Handler? = null
+    @Volatile private var active = false
+
+    override fun onCreate() {
+        super.onCreate()
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> stopRpc()
+            ACTION_START -> startRpc(intent, startId)
+            else -> stopSelf(startId)
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun startRpc(intent: Intent, startId: Int) {
+        if (active) {
+            stopSelf(startId)
+            return
+        }
+
+        val appId = intent.getLongExtra(EXTRA_APP_ID, 0L)
+        val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
+        val details = intent.getStringExtra(EXTRA_DETAILS)
+        val state = intent.getStringExtra(EXTRA_STATE)
+        val startMs = intent.getLongExtra(EXTRA_START_MS, System.currentTimeMillis())
+        val largeImage = intent.getStringExtra(EXTRA_LARGE_IMAGE)
+        val largeText = intent.getStringExtra(EXTRA_LARGE_TEXT)
+        val smallImage = intent.getStringExtra(EXTRA_SMALL_IMAGE)
+        val smallText = intent.getStringExtra(EXTRA_SMALL_TEXT)
+
+        startForeground(NOTIFICATION_ID, notification("Connecting to Discord…"))
+        workerThread = HandlerThread("RVNX-Discord-RPC").also { it.start() }
+        worker = Handler(workerThread!!.looper)
+        active = true
+
+        DiscordNative.resultListener = { success, message ->
+            val status = if (success) "Playing: $name" else "Discord update failed: $message"
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION_ID, notification(status))
+        }
+
+        worker?.post {
+            val initialized = runCatching { DiscordNative.nativeInitialize(appId) }.getOrDefault(false)
+            if (!initialized) {
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, notification("Discord RPC could not initialize. Check Discord and the Application ID."))
+                worker?.postDelayed({ stopRpc() }, 1200)
+                return@post
+            }
+
+            runCatching {
+                DiscordNative.nativeUpdatePresence(
+                    name, details, state, startMs,
+                    largeImage, largeText, smallImage, smallText
+                )
+            }.onFailure {
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, notification("Presence update failed: ${it.message ?: "unknown error"}"))
+            }
+            pumpCallbacks()
+        }
+    }
+
+    private fun pumpCallbacks() {
+        if (!active) return
+        worker?.post {
+            if (!active) return@post
+            runCatching { DiscordNative.nativeRunCallbacks() }
+            worker?.postDelayed({ pumpCallbacks() }, 100)
+        }
+    }
+
+    private fun stopRpc() {
+        val handler = worker
+        if (handler == null) {
+            active = false
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+
+        active = false
+        handler.post {
+            runCatching { DiscordNative.nativeClearPresence() }
+            runCatching { DiscordNative.nativeRunCallbacks() }
+            runCatching { DiscordNative.nativeShutdown() }
+            DiscordNative.resultListener = null
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+        }
+    }
+
+    override fun onDestroy() {
+        active = false
+        DiscordNative.resultListener = null
+        workerThread?.quitSafely()
+        workerThread = null
+        worker = null
+        super.onDestroy()
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID, "Discord Rich Presence", NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "Shows whether RVNX RPC is publishing an activity." }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    private fun notification(message: String): Notification {
+        val openApp = PendingIntent.getActivity(
+            this, 0, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_upload)
+                .setContentTitle("RVNX RPC")
+                .setContentText(message)
+                .setContentIntent(openApp)
+                .setOngoing(active)
+                .build()
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+                .setSmallIcon(android.R.drawable.stat_sys_upload)
+                .setContentTitle("RVNX RPC")
+                .setContentText(message)
+                .setContentIntent(openApp)
+                .setOngoing(active)
+                .build()
+        }
+    }
+}
