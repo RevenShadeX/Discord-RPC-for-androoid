@@ -1,6 +1,9 @@
 package cc.revenshadex.rvnxrpc
 
 import android.app.Activity
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.content.Intent
@@ -37,6 +40,21 @@ class MainActivity : Activity() {
     private lateinit var presetSlotSpinner: Spinner
     private lateinit var presetNameInput: EditText
     private var sdkHostReady = false
+    private val rpcStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            statusText.text = intent?.getStringExtra(DiscordRpcService.EXTRA_STATUS) ?: "STOPPED"
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        registerReceiver(rpcStatusReceiver, IntentFilter(DiscordRpcService.ACTION_STATUS), Context.RECEIVER_NOT_EXPORTED)
+    }
+
+    override fun onPause() {
+        runCatching { unregisterReceiver(rpcStatusReceiver) }
+        super.onPause()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -62,9 +80,9 @@ class MainActivity : Activity() {
         statusPanel.addView(label("CONNECTION / BUILD STATUS", 11f, mutedColor, true))
         statusText = label(
             when {
-                !DiscordNative.isAvailable -> "SDK NOT INCLUDED — PREVIEW ONLY"
-                !sdkHostReady -> "SDK HOST INITIALIZATION FAILED"
-                else -> "SDK READY — RPC NOT RUNNING"
+                !DiscordNative.isAvailable -> "SDK MISSING"
+                !sdkHostReady -> "SDK ERROR"
+                else -> "STOPPED"
             },
             14f, Color.rgb(255, 190, 90), true
         )
@@ -405,13 +423,21 @@ class MainActivity : Activity() {
             putExtra(DiscordRpcService.EXTRA_LARGE_TEXT, fields["playing.large_text"]?.text?.toString()?.trim())
             putExtra(DiscordRpcService.EXTRA_SMALL_IMAGE, fields["playing.small_image"]?.text?.toString()?.trim())
             putExtra(DiscordRpcService.EXTRA_SMALL_TEXT, fields["playing.small_text"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_DETAILS_URL, fields["playing.details_url"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_STATE_URL, fields["playing.state_url"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_LARGE_URL, fields["playing.large_url"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_SMALL_URL, fields["playing.small_url"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_BUTTON1_LABEL, fields["playing.button1_label"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_BUTTON1_URL, fields["playing.button1_url"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_BUTTON2_LABEL, fields["playing.button2_label"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_BUTTON2_URL, fields["playing.button2_url"]?.text?.toString()?.trim())
         }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             startForegroundService(intent)
         } else {
             startService(intent)
         }
-        statusText.text = "RPC STARTING — CHECK DISCORD PROFILE"
+        statusText.text = "STARTING"
     }
 
     private fun stopRpc() {
@@ -419,7 +445,7 @@ class MainActivity : Activity() {
             action = DiscordRpcService.ACTION_STOP
         }
         startService(intent)
-        statusText.text = "RPC STOP REQUESTED"
+        statusText.text = "STOPPED"
     }
 
     private fun selectedMode(): String =
