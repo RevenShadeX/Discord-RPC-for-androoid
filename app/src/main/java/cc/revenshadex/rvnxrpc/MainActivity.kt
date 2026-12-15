@@ -33,12 +33,13 @@ class MainActivity : Activity() {
     private lateinit var playingPanel: LinearLayout
     private lateinit var streamingPanel: LinearLayout
     private lateinit var typeSpinner: Spinner
+    private var sdkHostReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Register an application-scoped SDK host so closing this screen
         // does not tie the Discord RPC binding to a destroyed Activity.
-        runCatching { DiscordSdkHostActivity.install(this) }
+        sdkHostReady = runCatching { DiscordSdkHostActivity.install(this) }.isSuccess
 
         val scroll = ScrollView(this).apply { setBackgroundColor(backgroundColor) }
         val root = LinearLayout(this).apply {
@@ -304,6 +305,11 @@ class MainActivity : Activity() {
         if (!DiscordNative.isAvailable) {
             statusText.text = "DISCORD SDK NOT INCLUDED — CANNOT PUBLISH"
             Toast.makeText(this, "The official Discord Android SDK is missing from this build. No activity was sent.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!sdkHostReady) {
+            statusText.text = "DISCORD SDK INITIALIZATION FAILED"
+            Toast.makeText(this, "Discord's Android SDK could not initialize its host context. No activity was sent.", Toast.LENGTH_LONG).show()
             return
         }
 
