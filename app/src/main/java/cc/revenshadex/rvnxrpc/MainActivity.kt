@@ -141,6 +141,15 @@ class MainActivity : Activity() {
         addField(container, "playing.party_id", "Party ID")
         addField(container, "playing.party_current", "Party current size (number)")
         addField(container, "playing.party_max", "Party maximum size (number)")
+        addField(container, "playing.party_privacy", "Party privacy (private / public)")
+
+        section(container, "PLAYING — INVITE SECRETS (OPTIONAL)")
+        addField(container, "playing.join_secret", "Join secret")
+        addField(container, "playing.spectate_secret", "Spectate secret")
+        addField(container, "playing.match_secret", "Match secret")
+        addField(container, "playing.instance", "Instance flag (true / false)")
+        addField(container, "playing.supported_platforms", "Supported platforms (SDK-defined)")
+        addField(container, "playing.status_display_type", "Status display (name / state / details)")
     }
 
     private fun buildStreamingForm(container: LinearLayout) {
@@ -148,7 +157,9 @@ class MainActivity : Activity() {
         addField(container, "streaming.application_id", "Discord Application ID (required)")
         addField(container, "streaming.name", "Activity / stream title")
         addField(container, "streaming.details", "Stream details / description")
+        addField(container, "streaming.details_url", "Details link (https://...)")
         addField(container, "streaming.state", "Channel name or current state")
+        addField(container, "streaming.state_url", "State link (https://...)")
 
         section(container, "STREAMING — STREAM")
         addField(container, "streaming.url", "Stream URL (Twitch / YouTube / supported URL)")
@@ -163,6 +174,9 @@ class MainActivity : Activity() {
         addField(container, "streaming.large_image", "Thumbnail / large image asset key or URL")
         addField(container, "streaming.large_text", "Thumbnail tooltip")
         addField(container, "streaming.large_url", "Thumbnail click URL")
+        addField(container, "streaming.small_image", "Small image asset key or URL")
+        addField(container, "streaming.small_text", "Small image tooltip")
+        addField(container, "streaming.small_url", "Small image click URL")
 
         section(container, "STREAMING — OPTIONAL BUTTONS")
         addField(container, "streaming.button1_label", "Button 1 title (max 32 characters)")
