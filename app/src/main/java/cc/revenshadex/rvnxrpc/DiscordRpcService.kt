@@ -24,6 +24,16 @@ class DiscordRpcService : Service() {
         const val EXTRA_LARGE_TEXT = "large_text"
         const val EXTRA_SMALL_IMAGE = "small_image"
         const val EXTRA_SMALL_TEXT = "small_text"
+        const val EXTRA_DETAILS_URL = "details_url"
+        const val EXTRA_STATE_URL = "state_url"
+        const val EXTRA_LARGE_URL = "large_url"
+        const val EXTRA_SMALL_URL = "small_url"
+        const val EXTRA_BUTTON1_LABEL = "button1_label"
+        const val EXTRA_BUTTON1_URL = "button1_url"
+        const val EXTRA_BUTTON2_LABEL = "button2_label"
+        const val EXTRA_BUTTON2_URL = "button2_url"
+        const val ACTION_STATUS = "cc.revenshadex.rvnxrpc.RPC_STATUS"
+        const val EXTRA_STATUS = "rpc_status"
         private const val CHANNEL_ID = "rvnx_rpc_status"
         private const val NOTIFICATION_ID = 4711
     }
@@ -60,6 +70,14 @@ class DiscordRpcService : Service() {
         val largeText = intent.getStringExtra(EXTRA_LARGE_TEXT)
         val smallImage = intent.getStringExtra(EXTRA_SMALL_IMAGE)
         val smallText = intent.getStringExtra(EXTRA_SMALL_TEXT)
+        val detailsUrl = intent.getStringExtra(EXTRA_DETAILS_URL)
+        val stateUrl = intent.getStringExtra(EXTRA_STATE_URL)
+        val largeUrl = intent.getStringExtra(EXTRA_LARGE_URL)
+        val smallUrl = intent.getStringExtra(EXTRA_SMALL_URL)
+        val button1Label = intent.getStringExtra(EXTRA_BUTTON1_LABEL)
+        val button1Url = intent.getStringExtra(EXTRA_BUTTON1_URL)
+        val button2Label = intent.getStringExtra(EXTRA_BUTTON2_LABEL)
+        val button2Url = intent.getStringExtra(EXTRA_BUTTON2_URL)
 
         startForeground(NOTIFICATION_ID, notification("Connecting to Discord…"))
         workerThread = HandlerThread("RVNX-Discord-RPC").also { it.start() }
@@ -67,7 +85,8 @@ class DiscordRpcService : Service() {
         active = true
 
         DiscordNative.resultListener = { success, message ->
-            val status = if (success) "Playing: $name" else "Discord update failed: $message"
+            val status = if (success) "SDK WORKING" else "SDK ERROR: $message"
+            sendStatus(if (success) "SDK WORKING" else "SDK ERROR")
             getSystemService(NotificationManager::class.java)
                 .notify(NOTIFICATION_ID, notification(status))
         }
@@ -84,7 +103,9 @@ class DiscordRpcService : Service() {
             runCatching {
                 DiscordNative.nativeUpdatePresence(
                     name, details, state, startMs,
-                    largeImage, largeText, smallImage, smallText
+                    largeImage, largeText, smallImage, smallText,
+                    detailsUrl, stateUrl, largeUrl, smallUrl,
+                    button1Label, button1Url, button2Label, button2Url
                 )
             }.onFailure {
                 getSystemService(NotificationManager::class.java)
@@ -113,11 +134,13 @@ class DiscordRpcService : Service() {
         }
 
         active = false
+        handler.removeCallbacksAndMessages(null)
         handler.post {
             runCatching { DiscordNative.nativeClearPresence() }
             runCatching { DiscordNative.nativeRunCallbacks() }
             runCatching { DiscordNative.nativeShutdown() }
             DiscordNative.resultListener = null
+            sendStatus("STOPPED")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -133,6 +156,10 @@ class DiscordRpcService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun sendStatus(value: String) {
+        sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_STATUS, value))
+    }
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
