@@ -107,6 +107,8 @@ class MainActivity : Activity() {
             statusText.text = "PRESET SAVED LOCALLY — RPC NOT CONNECTED"
         }
         root.addView(saveButton, marginParams(bottom = 10))
+        root.addView(actionButton("START PLAYING RPC") { startPlayingRpc() }, marginParams(bottom = 8))
+        root.addView(actionButton("STOP RPC") { stopRpc() }, marginParams(bottom = 12))
 
         root.addView(label(
             "NOT YET CONNECTED: Save and edit presets only. No Discord login, token, or activity publishing is implemented in this prototype.",
@@ -295,6 +297,59 @@ class MainActivity : Activity() {
                 timeButtons[key]?.text = if (key.endsWith(".end")) "End date & time (optional) — Not set" else "Start date & time (required) — Select"
             }
         }
+    }
+
+    private fun startPlayingRpc() {
+        if (selectedMode() != "playing") {
+            Toast.makeText(this, "Only Playing is supported by the current Android RPC transport.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!DiscordNative.isAvailable) {
+            statusText.text = "DISCORD SDK NOT INCLUDED — CANNOT PUBLISH"
+            Toast.makeText(this, "The official Discord Android SDK is missing from this build. No activity was sent.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val appId = fields["playing.application_id"]?.text?.toString()?.trim()?.toLongOrNull()
+        if (appId == null || appId <= 0L) {
+            Toast.makeText(this, "Enter a valid Discord Application ID first.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val name = fields["playing.name"]?.text?.toString()?.trim().orEmpty()
+        if (name.isBlank()) {
+            Toast.makeText(this, "Enter an activity title first.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        savePreset("playing")
+        val startSeconds = fields["playing.start"]?.text?.toString()?.toLongOrNull()
+            ?: (System.currentTimeMillis() / 1000L)
+        val intent = Intent(this, DiscordRpcService::class.java).apply {
+            action = DiscordRpcService.ACTION_START
+            putExtra(DiscordRpcService.EXTRA_APP_ID, appId)
+            putExtra(DiscordRpcService.EXTRA_NAME, name)
+            putExtra(DiscordRpcService.EXTRA_DETAILS, fields["playing.details"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_STATE, fields["playing.state"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_START_MS, startSeconds * 1000L)
+            putExtra(DiscordRpcService.EXTRA_LARGE_IMAGE, fields["playing.large_image"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_LARGE_TEXT, fields["playing.large_text"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_SMALL_IMAGE, fields["playing.small_image"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_SMALL_TEXT, fields["playing.small_text"]?.text?.toString()?.trim())
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+        statusText.text = "RPC STARTING — CHECK DISCORD PROFILE"
+    }
+
+    private fun stopRpc() {
+        val intent = Intent(this, DiscordRpcService::class.java).apply {
+            action = DiscordRpcService.ACTION_STOP
+        }
+        startService(intent)
+        statusText.text = "RPC STOP REQUESTED"
     }
 
     private fun selectedMode(): String =
