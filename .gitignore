@@ -11,3 +11,4 @@ local.properties
 *.aab
 *.jks
 *.keystore
+\n# Proprietary Discord Social SDK (download locally / in CI; do not commit)\napp/libs/discord_partner_sdk.aar\n
