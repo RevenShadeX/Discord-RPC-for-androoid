@@ -32,6 +32,9 @@ class DiscordRpcService : Service() {
         const val EXTRA_BUTTON1_URL = "button1_url"
         const val EXTRA_BUTTON2_LABEL = "button2_label"
         const val EXTRA_BUTTON2_URL = "button2_url"
+        const val EXTRA_PRESENCE_STATUS = "presence_status"
+        const val ACTION_PRESENCE_STATUS = "cc.revenshadex.rvnxrpc.PRESENCE_STATUS"
+        const val EXTRA_STATUS_RESULT = "presence_status_result"
         const val ACTION_STATUS = "cc.revenshadex.rvnxrpc.RPC_STATUS"
         const val EXTRA_STATUS = "rpc_status"
         private const val CHANNEL_ID = "rvnx_rpc_status"
@@ -78,6 +81,7 @@ class DiscordRpcService : Service() {
         val button1Url = intent.getStringExtra(EXTRA_BUTTON1_URL)
         val button2Label = intent.getStringExtra(EXTRA_BUTTON2_LABEL)
         val button2Url = intent.getStringExtra(EXTRA_BUTTON2_URL)
+        val presenceStatus = intent.getIntExtra(EXTRA_PRESENCE_STATUS, 0)
 
         sendStatus("STARTING")
         startForeground(NOTIFICATION_ID, notification("Connecting to Discord…"))
@@ -85,6 +89,10 @@ class DiscordRpcService : Service() {
         worker = Handler(workerThread!!.looper)
         active = true
 
+        DiscordNative.statusListener = { success, message ->
+            sendBroadcast(Intent(ACTION_PRESENCE_STATUS).setPackage(packageName)
+                .putExtra(EXTRA_STATUS_RESULT, if (success) "OK" else message))
+        }
         DiscordNative.resultListener = { success, message ->
             val status = if (success) "SDK WORKING" else "SDK ERROR: $message"
             sendStatus(if (success) "SDK WORKING" else "SDK ERROR")
@@ -101,6 +109,7 @@ class DiscordRpcService : Service() {
                 return@post
             }
 
+            runCatching { DiscordNative.nativeSetOnlineStatus(presenceStatus) }
             runCatching {
                 DiscordNative.nativeUpdatePresence(
                     name, details, state, startMs,
@@ -121,7 +130,7 @@ class DiscordRpcService : Service() {
         worker?.post {
             if (!active) return@post
             runCatching { DiscordNative.nativeRunCallbacks() }
-            worker?.postDelayed({ pumpCallbacks() }, 100)
+            worker?.postDelayed({ pumpCallbacks() }, 250)
         }
     }
 
@@ -141,6 +150,7 @@ class DiscordRpcService : Service() {
             runCatching { DiscordNative.nativeRunCallbacks() }
             runCatching { DiscordNative.nativeShutdown() }
             DiscordNative.resultListener = null
+            DiscordNative.statusListener = null
             sendStatus("STOPPED")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -150,6 +160,7 @@ class DiscordRpcService : Service() {
     override fun onDestroy() {
         active = false
         DiscordNative.resultListener = null
+        DiscordNative.statusListener = null
         workerThread?.quitSafely()
         workerThread = null
         worker = null
