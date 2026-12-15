@@ -469,6 +469,13 @@ class MainActivity : Activity() {
             return
         }
 
+        val largeImageRaw = fields["playing.large_image"]?.text?.toString().orEmpty()
+        val smallImageRaw = fields["playing.small_image"]?.text?.toString().orEmpty()
+        val largeImage = normalizeImageReference(largeImageRaw)
+        if (largeImageRaw.isNotBlank() && largeImage == null) return
+        val smallImage = normalizeImageReference(smallImageRaw)
+        if (smallImageRaw.isNotBlank() && smallImage == null) return
+
         savePreset("playing")
         val startSeconds = fields["playing.start"]?.text?.toString()?.toLongOrNull()
             ?: (System.currentTimeMillis() / 1000L)
@@ -479,9 +486,9 @@ class MainActivity : Activity() {
             putExtra(DiscordRpcService.EXTRA_DETAILS, details)
             putExtra(DiscordRpcService.EXTRA_STATE, state)
             putExtra(DiscordRpcService.EXTRA_START_MS, startSeconds * 1000L)
-            putExtra(DiscordRpcService.EXTRA_LARGE_IMAGE, fields["playing.large_image"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_LARGE_IMAGE, largeImage)
             putExtra(DiscordRpcService.EXTRA_LARGE_TEXT, fields["playing.large_text"]?.text?.toString()?.trim())
-            putExtra(DiscordRpcService.EXTRA_SMALL_IMAGE, fields["playing.small_image"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_SMALL_IMAGE, smallImage)
             putExtra(DiscordRpcService.EXTRA_SMALL_TEXT, fields["playing.small_text"]?.text?.toString()?.trim())
             putExtra(DiscordRpcService.EXTRA_DETAILS_URL, fields["playing.details_url"]?.text?.toString()?.trim())
             putExtra(DiscordRpcService.EXTRA_STATE_URL, fields["playing.state_url"]?.text?.toString()?.trim())
@@ -511,6 +518,40 @@ class MainActivity : Activity() {
 
     private fun selectedMode(): String =
         if (typeSpinner.selectedItemPosition == 0) "playing" else "streaming"
+
+    /**
+     * Discord accepts an uploaded Rich Presence asset key or a direct HTTPS image URL
+     * in the image field. A click-through URL belongs in the separate *Url field.
+     */
+    private fun normalizeImageReference(rawValue: String): String? {
+        val value = rawValue.trim()
+        if (value.isEmpty()) return null
+
+        if (value.startsWith("http://", ignoreCase = true) ||
+            value.startsWith("https://", ignoreCase = true)) {
+            val uri = android.net.Uri.parse(value)
+            if (!value.startsWith("https://", ignoreCase = true) || uri.host.isNullOrBlank()) {
+                Toast.makeText(this, "Image links must be direct HTTPS URLs.", Toast.LENGTH_LONG).show()
+                return null
+            }
+            if (uri.host.equals("discord.com", ignoreCase = true) &&
+                uri.path?.startsWith("/channels/") == true) {
+                Toast.makeText(this, "That is a Discord message link, not an image link. Use an uploaded asset key instead.", Toast.LENGTH_LONG).show()
+                return null
+            }
+            if (value.length > 300) {
+                Toast.makeText(this, "Image URL is over Discord's 300-character limit. Use the asset picker instead.", Toast.LENGTH_LONG).show()
+                return null
+            }
+            return value
+        }
+
+        if (value.length > 300) {
+            Toast.makeText(this, "Discord asset keys must be 300 characters or fewer.", Toast.LENGTH_LONG).show()
+            return null
+        }
+        return value.lowercase()
+    }
 
     private fun panel(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
