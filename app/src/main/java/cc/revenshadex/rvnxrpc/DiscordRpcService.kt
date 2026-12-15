@@ -79,6 +79,7 @@ class DiscordRpcService : Service() {
         val button2Label = intent.getStringExtra(EXTRA_BUTTON2_LABEL)
         val button2Url = intent.getStringExtra(EXTRA_BUTTON2_URL)
 
+        sendStatus("STARTING")
         startForeground(NOTIFICATION_ID, notification("Connecting to Discord…"))
         workerThread = HandlerThread("RVNX-Discord-RPC").also { it.start() }
         worker = Handler(workerThread!!.looper)
@@ -158,6 +159,7 @@ class DiscordRpcService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun sendStatus(value: String) {
+        getSharedPreferences("rvnx_rpc_state", MODE_PRIVATE).edit().putString("status", value).apply()
         sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_STATUS, value))
     }
 
