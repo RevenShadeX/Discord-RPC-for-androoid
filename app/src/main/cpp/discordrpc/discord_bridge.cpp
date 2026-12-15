@@ -14,6 +14,7 @@
 namespace {
 constexpr char kTag[] = "RVNXDiscord";
 constexpr jint kUpdateOperation = 1;
+constexpr jint kStatusOperation = 2;
 
 JavaVM* gVm = nullptr;
 jclass gCallbackClass = nullptr;
@@ -40,7 +41,7 @@ std::optional<std::string> toOptionalString(JNIEnv* env, jstring value) {
     return result;
 }
 
-void postResult(bool success, const std::string& message) {
+void postResult(jint operation, bool success, const std::string& message) {
     if (!gVm || !gCallbackClass || !gCallbackMethod) return;
     JNIEnv* env = nullptr;
     bool attached = false;
@@ -50,7 +51,7 @@ void postResult(bool success, const std::string& message) {
     }
     jstring text = env->NewStringUTF(message.c_str());
     env->CallStaticVoidMethod(gCallbackClass, gCallbackMethod,
-                              kUpdateOperation, success ? JNI_TRUE : JNI_FALSE, text);
+                              operation, success ? JNI_TRUE : JNI_FALSE, text);
     if (env->ExceptionCheck()) env->ExceptionClear();
     if (text) env->DeleteLocalRef(text);
     if (attached) gVm->DetachCurrentThread();
@@ -117,7 +118,7 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeUpdatePresence(
 
     std::lock_guard<std::mutex> lock(gMutex);
     if (!gClient) {
-        postResult(false, "Discord RPC client is not initialized.");
+        postResult(kUpdateOperation, false, "Discord RPC client is not initialized.");
         return;
     }
     try {
@@ -160,10 +161,38 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeUpdatePresence(
         }
 
         gClient->UpdateRichPresence(std::move(activity), [](const discordpp::ClientResult& result) {
-            postResult(result.Successful(), result.Successful() ? "Presence update accepted." : result.Error());
+            postResult(kUpdateOperation, result.Successful(), result.Successful() ? "Presence update accepted." : result.Error());
         });
     } catch (...) {
-        postResult(false, "Discord rejected the activity update.");
+        postResult(kUpdateOperation, false, "Discord rejected the activity update.");
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeSetOnlineStatus(
+    JNIEnv*, jobject, jint status) {
+    std::lock_guard<std::mutex> lock(gMutex);
+    if (!gClient) {
+        postResult(kStatusOperation, false, "Discord RPC client is not initialized.");
+        return;
+    }
+    discordpp::StatusType requested;
+    switch (status) {
+        case 0: requested = discordpp::StatusType::Online; break;
+        case 1: requested = discordpp::StatusType::Idle; break;
+        case 2: requested = discordpp::StatusType::Dnd; break;
+        case 3: requested = discordpp::StatusType::Invisible; break;
+        default:
+            postResult(kStatusOperation, false, "Unknown Discord status selection.");
+            return;
+    }
+    try {
+        gClient->SetOnlineStatus(requested, [](const discordpp::ClientResult& result) {
+            postResult(kStatusOperation, result.Successful(),
+                       result.Successful() ? "Discord status updated." : result.Error());
+        });
+    } catch (...) {
+        postResult(kStatusOperation, false, "Discord status update failed.");
     }
 }
 
