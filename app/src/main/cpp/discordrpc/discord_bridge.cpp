@@ -127,7 +127,7 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeUpdatePresence(
     try {
         discordpp::Activity activity;
         activity.SetType(discordpp::ActivityTypes::Playing);
-        if (gApplicationId > 0) activity.SetApplicationId(gApplicationId);
+        // The application ID belongs to the Client. The Activity applicationId is server-owned.
         activity.SetName(activityName);
         if (activityDetails) activity.SetDetails(*activityDetails);
         if (activityState) activity.SetState(*activityState);
