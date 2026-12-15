@@ -59,12 +59,12 @@ class MainActivity : Activity() {
         val statusPanel = panel()
         statusPanel.addView(label("CONNECTION / BUILD STATUS", 11f, mutedColor, true))
         statusText = label(
-            "UI PROTOTYPE — DISCORD SDK NOT CONNECTED",
+            if (DiscordNative.isAvailable) "SDK READY — RPC NOT RUNNING" else "SDK NOT INCLUDED — PREVIEW ONLY",
             14f, Color.rgb(255, 190, 90), true
         )
         statusPanel.addView(statusText)
         statusPanel.addView(label(
-            "These settings are saved locally. Publishing activity will be enabled after the official Android RPC SDK transport is integrated.",
+            "Start RPC publishes a Playing activity only when this APK includes Discord's official Android SDK.",
             12f, mutedColor, false
         ))
         root.addView(statusPanel, marginParams(bottom = 18))
@@ -111,7 +111,7 @@ class MainActivity : Activity() {
         root.addView(actionButton("STOP RPC") { stopRpc() }, marginParams(bottom = 12))
 
         root.addView(label(
-            "NOT YET CONNECTED: Save and edit presets only. No Discord login, token, or activity publishing is implemented in this prototype.",
+            "No Discord password, passkey, or user token is requested. The official SDK and a valid Application ID are required to publish.",
             12f, mutedColor, false
         ))
         loadPreset("playing")
