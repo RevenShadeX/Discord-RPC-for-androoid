@@ -21,6 +21,7 @@ jclass gCallbackClass = nullptr;
 jmethodID gCallbackMethod = nullptr;
 std::mutex gMutex;
 std::unique_ptr<discordpp::Client> gClient;
+uint64_t gApplicationId = 0;
 
 void logError(const char* message) {
     __android_log_write(ANDROID_LOG_ERROR, kTag, message);
@@ -84,10 +85,12 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeInitialize(JNIEnv*, jobject, jlo
             gClient.reset();
             return JNI_FALSE;
         }
-        gClient->SetApplicationId(static_cast<uint64_t>(applicationId));
+        gApplicationId = static_cast<uint64_t>(applicationId);
+        gClient->SetApplicationId(gApplicationId);
         return JNI_TRUE;
     } catch (...) {
         gClient.reset();
+        gApplicationId = 0;
         logError("Discord Social SDK initialization failed.");
         return JNI_FALSE;
     }
@@ -124,6 +127,7 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeUpdatePresence(
     try {
         discordpp::Activity activity;
         activity.SetType(discordpp::ActivityTypes::Playing);
+        if (gApplicationId > 0) activity.SetApplicationId(gApplicationId);
         activity.SetName(activityName);
         if (activityDetails) activity.SetDetails(*activityDetails);
         if (activityState) activity.SetState(*activityState);
@@ -136,7 +140,7 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeUpdatePresence(
             activity.SetTimestamps(timestamps);
         }
 
-        if (largeImageValue || largeTextValue || smallImageValue || smallTextValue) {
+        if (largeImageValue || largeTextValue || largeUrlValue || smallImageValue || smallTextValue || smallUrlValue) {
             discordpp::ActivityAssets assets;
             if (largeImageValue) assets.SetLargeImage(*largeImageValue);
             if (largeTextValue) assets.SetLargeText(*largeTextValue);
@@ -144,7 +148,7 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeUpdatePresence(
             if (smallImageValue) assets.SetSmallImage(*smallImageValue);
             if (smallTextValue) assets.SetSmallText(*smallTextValue);
             if (smallUrlValue) assets.SetSmallUrl(*smallUrlValue);
-            activity.SetAssets(assets);
+            activity.SetAssets(std::move(assets));
         }
 
         if (button1LabelValue && button1UrlValue) {
@@ -228,4 +232,5 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeShutdown(JNIEnv*, jobject) {
         logError("Discord shutdown cleanup failed.");
     }
     gClient.reset();
+    gApplicationId = 0;
 }
