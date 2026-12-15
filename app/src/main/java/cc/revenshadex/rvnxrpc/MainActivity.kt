@@ -57,7 +57,11 @@ class MainActivity : Activity() {
         val statusPanel = panel()
         statusPanel.addView(label("CONNECTION / BUILD STATUS", 11f, mutedColor, true))
         statusText = label(
-            if (DiscordNative.isAvailable) "SDK READY — RPC NOT RUNNING" else "SDK NOT INCLUDED — PREVIEW ONLY",
+            when {
+                !DiscordNative.isAvailable -> "SDK NOT INCLUDED — PREVIEW ONLY"
+                !sdkHostReady -> "SDK HOST INITIALIZATION FAILED"
+                else -> "SDK READY — RPC NOT RUNNING"
+            },
             14f, Color.rgb(255, 190, 90), true
         )
         statusPanel.addView(statusText)
