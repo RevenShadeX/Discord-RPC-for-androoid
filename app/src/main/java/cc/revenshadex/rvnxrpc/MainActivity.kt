@@ -1,123 +1,304 @@
 package cc.revenshadex.rvnxrpc
 
 import android.app.Activity
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.graphics.Color
 import android.os.Bundle
-import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Spinner
-import android.widget.ArrayAdapter
 import android.widget.TextView
+import android.widget.Toast
+import java.text.DateFormat
+import java.util.Calendar
+import java.util.Date
 
 class MainActivity : Activity() {
     private val backgroundColor = Color.rgb(8, 8, 10)
     private val panelColor = Color.rgb(25, 19, 25)
     private val accentColor = Color.rgb(174, 24, 67)
     private val mutedColor = Color.rgb(177, 164, 177)
+    private val whiteColor = Color.WHITE
+
+    private val fields = linkedMapOf<String, EditText>()
+    private val timeButtons = linkedMapOf<String, Button>()
+    private lateinit var statusText: TextView
+    private lateinit var playingPanel: LinearLayout
+    private lateinit var streamingPanel: LinearLayout
+    private lateinit var typeSpinner: Spinner
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val scroll = ScrollView(this).apply {
-            setBackgroundColor(backgroundColor)
-        }
+        val scroll = ScrollView(this).apply { setBackgroundColor(backgroundColor) }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(28), dp(22), dp(28))
+            setPadding(dp(20), dp(26), dp(20), dp(30))
         }
         scroll.addView(root)
         setContentView(scroll)
 
-        root.addView(label("RVNX RPC", 30f, Color.WHITE, true))
+        root.addView(label("RVNX RPC", 30f, whiteColor, true))
         root.addView(label("DISCORD ACTIVITY CONTROLLER", 11f, mutedColor, true).apply {
-            setPadding(0, dp(4), 0, dp(22))
+            setPadding(0, dp(4), 0, dp(20))
         })
 
         val statusPanel = panel()
-        statusPanel.addView(label("CONNECTION", 11f, mutedColor, true))
-        statusPanel.addView(label("SDK NOT CONFIGURED", 16f, Color.rgb(255, 190, 90), true))
+        statusPanel.addView(label("CONNECTION / BUILD STATUS", 11f, mutedColor, true))
+        statusText = label(
+            "UI PROTOTYPE — DISCORD SDK NOT CONNECTED",
+            14f, Color.rgb(255, 190, 90), true
+        )
+        statusPanel.addView(statusText)
         statusPanel.addView(label(
-            "This is the initial build scaffold. Rich Presence will activate after the official Discord Android SDK is integrated.",
-            13f, mutedColor, false
+            "These settings are saved locally. Publishing activity will be enabled after the official Android RPC SDK transport is integrated.",
+            12f, mutedColor, false
         ))
         root.addView(statusPanel, marginParams(bottom = 18))
 
-        root.addView(label("ACTIVITY TYPE", 12f, mutedColor, true))
-        val typeSpinner = Spinner(this).apply {
+        root.addView(label("ACTIVITY MODE", 12f, mutedColor, true))
+        typeSpinner = Spinner(this).apply {
             adapter = ArrayAdapter(
                 this@MainActivity,
                 android.R.layout.simple_spinner_dropdown_item,
-                listOf("Playing", "Streaming")
+                listOf("Playing", "Streaming (compatibility dependent)")
             )
-        }
-        root.addView(typeSpinner, marginParams(bottom = 14))
-
-        val nameField = field("Activity name")
-        val detailsField = field("Details")
-        val stateField = field("State")
-        val startField = field("Start time (required)")
-        val endField = field("End time (optional)")
-
-        listOf(nameField, detailsField, stateField, startField, endField).forEach {
-            root.addView(it, marginParams(bottom = 12))
-        }
-
-        val saveButton = Button(this).apply {
-            text = "SAVE LOCAL PRESET"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            setBackgroundColor(accentColor)
-            setOnClickListener {
-                getSharedPreferences("rvnx_rpc", MODE_PRIVATE).edit()
-                    .putString("activity_type", typeSpinner.selectedItem.toString())
-                    .putString("activity_name", nameField.text.toString())
-                    .putString("details", detailsField.text.toString())
-                    .putString("state", stateField.text.toString())
-                    .putString("start_time", startField.text.toString())
-                    .putString("end_time", endField.text.toString())
-                    .apply()
-                statusPanel.removeViews(1, statusPanel.childCount - 1)
-                statusPanel.addView(label("PRESET SAVED LOCALLY", 14f, Color.rgb(120, 220, 150), true))
-                statusPanel.addView(label(
-                    "This saves the form only. It does not publish Discord activity yet.",
-                    12f, mutedColor, false
-                ))
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(
+                    parent: android.widget.AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    playingPanel.visibility = if (position == 0) View.VISIBLE else View.GONE
+                    streamingPanel.visibility = if (position == 1) View.VISIBLE else View.GONE
+                    loadPreset(if (position == 0) "playing" else "streaming")
+                }
             }
         }
-        root.addView(saveButton, marginParams(bottom = 12))
+        root.addView(typeSpinner, marginParams(bottom = 16))
+
+        playingPanel = panel()
+        streamingPanel = panel()
+        buildPlayingForm(playingPanel)
+        buildStreamingForm(streamingPanel)
+        root.addView(playingPanel, marginParams(bottom = 16))
+        root.addView(streamingPanel, marginParams(bottom = 16))
+        streamingPanel.visibility = View.GONE
+
+        val saveButton = actionButton("SAVE THIS PRESET") {
+            val mode = selectedMode()
+            savePreset(mode)
+            Toast.makeText(this, "${mode.replaceFirstChar { it.uppercase() }} preset saved on this phone.", Toast.LENGTH_SHORT).show()
+            statusText.text = "PRESET SAVED LOCALLY — RPC NOT CONNECTED"
+        }
+        root.addView(saveButton, marginParams(bottom = 10))
 
         root.addView(label(
-            "RPC Start / Stop controls, OAuth account linking (if needed), official SDK transport, artwork picker and background service are scheduled for the next implementation stages.",
+            "NOT YET CONNECTED: Save and edit presets only. No Discord login, token, or activity publishing is implemented in this prototype.",
             12f, mutedColor, false
+        ))
+        loadPreset("playing")
+    }
+
+    private fun buildPlayingForm(container: LinearLayout) {
+        section(container, "PLAYING — APPLICATION")
+        addField(container, "playing.application_id", "Discord Application ID (required)")
+        addField(container, "playing.name", "Activity title / application name")
+        addField(container, "playing.details", "Details — main description")
+        addField(container, "playing.details_url", "Details link (https://...)")
+        addField(container, "playing.state", "State — secondary description")
+        addField(container, "playing.state_url", "State link (https://...)")
+
+        section(container, "PLAYING — TIMESTAMPS")
+        addTimeField(container, "playing.start", "Start date & time (required)", false)
+        addTimeField(container, "playing.end", "End date & time (optional)", true)
+
+        section(container, "PLAYING — LARGE ARTWORK")
+        addField(container, "playing.large_image", "Large image asset key or supported image URL")
+        addField(container, "playing.large_text", "Large image tooltip")
+        addField(container, "playing.large_url", "Large image click URL (https://...)")
+
+        section(container, "PLAYING — SMALL ARTWORK")
+        addField(container, "playing.small_image", "Small image asset key or supported image URL")
+        addField(container, "playing.small_text", "Small image tooltip")
+        addField(container, "playing.small_url", "Small image click URL (https://...)")
+
+        section(container, "PLAYING — BUTTONS (UP TO 2)")
+        addField(container, "playing.button1_label", "Button 1 title (max 32 characters)")
+        addField(container, "playing.button1_url", "Button 1 URL")
+        addField(container, "playing.button2_label", "Button 2 title (max 32 characters)")
+        addField(container, "playing.button2_url", "Button 2 URL")
+
+        section(container, "PLAYING — PARTY (OPTIONAL)")
+        addField(container, "playing.party_id", "Party ID")
+        addField(container, "playing.party_current", "Party current size (number)")
+        addField(container, "playing.party_max", "Party maximum size (number)")
+    }
+
+    private fun buildStreamingForm(container: LinearLayout) {
+        section(container, "STREAMING — APPLICATION")
+        addField(container, "streaming.application_id", "Discord Application ID (required)")
+        addField(container, "streaming.name", "Activity / stream title")
+        addField(container, "streaming.details", "Stream details / description")
+        addField(container, "streaming.state", "Channel name or current state")
+
+        section(container, "STREAMING — STREAM")
+        addField(container, "streaming.url", "Stream URL (Twitch / YouTube / supported URL)")
+        addField(container, "streaming.platform", "Platform (e.g. Twitch, YouTube)")
+        addField(container, "streaming.channel", "Channel / creator name")
+
+        section(container, "STREAMING — TIMESTAMPS")
+        addTimeField(container, "streaming.start", "Start date & time (required)", false)
+        addTimeField(container, "streaming.end", "End date & time (optional)", true)
+
+        section(container, "STREAMING — THUMBNAIL")
+        addField(container, "streaming.large_image", "Thumbnail / large image asset key or URL")
+        addField(container, "streaming.large_text", "Thumbnail tooltip")
+        addField(container, "streaming.large_url", "Thumbnail click URL")
+
+        section(container, "STREAMING — OPTIONAL BUTTONS")
+        addField(container, "streaming.button1_label", "Button 1 title (max 32 characters)")
+        addField(container, "streaming.button1_url", "Button 1 URL")
+        addField(container, "streaming.button2_label", "Button 2 title (max 32 characters)")
+        addField(container, "streaming.button2_url", "Button 2 URL")
+
+        container.addView(label(
+            "Compatibility note: Discord's standard RPC SET_ACTIVITY currently documents Playing, Listening, Watching and Competing types, not Streaming. These streaming fields are saved as a separate profile but cannot be promised to publish through Android RPC.",
+            12f, Color.rgb(255, 190, 90), false
         ))
     }
 
+    private fun section(parent: LinearLayout, title: String) {
+        parent.addView(label(title, 12f, Color.rgb(226, 91, 132), true).apply {
+            setPadding(0, dp(14), 0, dp(8))
+        })
+    }
+
+    private fun addField(parent: LinearLayout, key: String, hint: String) {
+        val edit = EditText(this).apply {
+            this.hint = hint
+            setHintTextColor(mutedColor)
+            setTextColor(whiteColor)
+            textSize = 14f
+            setSingleLine(true)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            setBackgroundColor(Color.rgb(39, 30, 40))
+        }
+        fields[key] = edit
+        parent.addView(edit, marginParams(bottom = 9))
+    }
+
+    private fun addTimeField(parent: LinearLayout, key: String, title: String, optional: Boolean) {
+        val button = Button(this).apply {
+            text = if (optional) "$title — Not set" else "$title — Select"
+            isAllCaps = false
+            setTextColor(whiteColor)
+            setBackgroundColor(Color.rgb(39, 30, 40))
+            setOnClickListener { chooseDateTime(key, title, optional) }
+        }
+        timeButtons[key] = button
+        parent.addView(button, marginParams(bottom = 9))
+    }
+
+    private fun chooseDateTime(key: String, title: String, optional: Boolean) {
+        val now = Calendar.getInstance()
+        DatePickerDialog(
+            this,
+            { _, year, month, day ->
+                TimePickerDialog(
+                    this,
+                    { _, hour, minute ->
+                        val selected = Calendar.getInstance().apply {
+                            set(year, month, day, hour, minute, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }
+                        fields[key] = EditText(this).apply {
+                            setText((selected.timeInMillis / 1000L).toString())
+                        }
+                        timeButtons[key]?.text =
+                            "$title — ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(selected.timeInMillis))}"
+                    },
+                    now.get(Calendar.HOUR_OF_DAY),
+                    now.get(Calendar.MINUTE),
+                    true
+                ).show()
+            },
+            now.get(Calendar.YEAR),
+            now.get(Calendar.MONTH),
+            now.get(Calendar.DAY_OF_MONTH)
+        ).apply {
+            setButton(DatePickerDialog.BUTTON_NEUTRAL, if (optional) "Clear" else "Today") { _, _ ->
+                if (optional) {
+                    fields.remove(key)
+                    timeButtons[key]?.text = "$title — Not set"
+                }
+            }
+        }.show()
+    }
+
+    private fun savePreset(mode: String) {
+        val prefs = getSharedPreferences("rvnx_rpc_presets", MODE_PRIVATE)
+        val editor = prefs.edit()
+        fields.filterKeys { it.startsWith("$mode.") }.forEach { (key, value) ->
+            editor.putString(key, value.text.toString())
+        }
+        timeButtons.keys.filter { it.startsWith("$mode.") }.forEach { key ->
+            editor.putString(key, fields[key]?.text?.toString() ?: "")
+        }
+        editor.apply()
+    }
+
+    private fun loadPreset(mode: String) {
+        val prefs = getSharedPreferences("rvnx_rpc_presets", MODE_PRIVATE)
+        fields.filterKeys { it.startsWith("$mode.") }.forEach { (key, value) ->
+            value.setText(prefs.getString(key, "") ?: "")
+        }
+        timeButtons.keys.filter { it.startsWith("$mode.") }.forEach { key ->
+            val saved = prefs.getString(key, "") ?: ""
+            if (saved.isNotBlank()) {
+                fields[key] = EditText(this).apply { setText(saved) }
+                val date = saved.toLongOrNull()?.times(1000L)
+                timeButtons[key]?.text = date?.let {
+                    "${key.substringAfter('.')}: ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(it))}"
+                } ?: key
+            } else {
+                fields.remove(key)
+                timeButtons[key]?.text = if (key.endsWith(".end")) "End date & time (optional) — Not set" else "Start date & time (required) — Select"
+            }
+        }
+    }
+
+    private fun selectedMode(): String =
+        if (typeSpinner.selectedItemPosition == 0) "playing" else "streaming"
+
     private fun panel(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(16), dp(16), dp(16), dp(16))
+        setPadding(dp(15), dp(12), dp(15), dp(16))
         setBackgroundColor(panelColor)
     }
 
-    private fun field(hintText: String): EditText = EditText(this).apply {
-        hint = hintText
-        setHintTextColor(mutedColor)
-        setTextColor(Color.WHITE)
-        textSize = 14f
-        setSingleLine(true)
-        setPadding(dp(12), dp(8), dp(12), dp(8))
-        setBackgroundColor(panelColor)
-    }
+    private fun actionButton(title: String, action: () -> Unit): Button =
+        Button(this).apply {
+            text = title
+            isAllCaps = false
+            setTextColor(whiteColor)
+            setBackgroundColor(accentColor)
+            setOnClickListener { action() }
+        }
 
     private fun label(textValue: String, size: Float, color: Int, bold: Boolean): TextView =
         TextView(this).apply {
             text = textValue
             textSize = size
             setTextColor(color)
-            gravity = Gravity.START
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
             setPadding(0, dp(3), 0, dp(5))
         }
@@ -126,9 +307,7 @@ class MainActivity : Activity() {
         LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
-        ).apply {
-            bottomMargin = dp(bottom)
-        }
+        ).apply { bottomMargin = dp(bottom) }
 
     private fun dp(value: Int): Int =
         (value * resources.displayMetrics.density).toInt()
