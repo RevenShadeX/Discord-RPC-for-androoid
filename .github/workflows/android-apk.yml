@@ -37,6 +37,9 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
 
+      - name: Compile app sources before adding the native SDK
+        run: gradle --no-daemon assembleDebug
+
       - name: Extract only the official Android SDK AAR
         env:
           DISCORD_SDK_DOWNLOAD_URL: ${{ secrets.DISCORD_SDK_DOWNLOAD_URL }}
