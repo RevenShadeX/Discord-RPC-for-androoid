@@ -6,6 +6,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 
 #define DISCORDPP_IMPLEMENTATION
 #include "discordpp.h"
