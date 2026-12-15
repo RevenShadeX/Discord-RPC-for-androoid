@@ -96,7 +96,9 @@ extern "C" JNIEXPORT void JNICALL
 Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeUpdatePresence(
     JNIEnv* env, jobject, jstring name, jstring details, jstring state,
     jlong startTimestampMs, jstring largeImage, jstring largeText,
-    jstring smallImage, jstring smallText) {
+    jstring smallImage, jstring smallText, jstring detailsUrl, jstring stateUrl,
+    jstring largeUrl, jstring smallUrl, jstring button1Label, jstring button1Url,
+    jstring button2Label, jstring button2Url) {
     const auto activityName = toString(env, name);
     const auto activityDetails = toOptionalString(env, details);
     const auto activityState = toOptionalString(env, state);
@@ -104,6 +106,14 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeUpdatePresence(
     const auto largeTextValue = toOptionalString(env, largeText);
     const auto smallImageValue = toOptionalString(env, smallImage);
     const auto smallTextValue = toOptionalString(env, smallText);
+    const auto detailsUrlValue = toOptionalString(env, detailsUrl);
+    const auto stateUrlValue = toOptionalString(env, stateUrl);
+    const auto largeUrlValue = toOptionalString(env, largeUrl);
+    const auto smallUrlValue = toOptionalString(env, smallUrl);
+    const auto button1LabelValue = toOptionalString(env, button1Label);
+    const auto button1UrlValue = toOptionalString(env, button1Url);
+    const auto button2LabelValue = toOptionalString(env, button2Label);
+    const auto button2UrlValue = toOptionalString(env, button2Url);
 
     std::lock_guard<std::mutex> lock(gMutex);
     if (!gClient) {
@@ -116,6 +126,8 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeUpdatePresence(
         activity.SetName(activityName);
         if (activityDetails) activity.SetDetails(*activityDetails);
         if (activityState) activity.SetState(*activityState);
+        if (detailsUrlValue) activity.SetDetailsUrl(*detailsUrlValue);
+        if (stateUrlValue) activity.SetStateUrl(*stateUrlValue);
 
         if (startTimestampMs > 0) {
             discordpp::ActivityTimestamps timestamps;
@@ -127,9 +139,24 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeUpdatePresence(
             discordpp::ActivityAssets assets;
             if (largeImageValue) assets.SetLargeImage(*largeImageValue);
             if (largeTextValue) assets.SetLargeText(*largeTextValue);
+            if (largeUrlValue) assets.SetLargeUrl(*largeUrlValue);
             if (smallImageValue) assets.SetSmallImage(*smallImageValue);
             if (smallTextValue) assets.SetSmallText(*smallTextValue);
+            if (smallUrlValue) assets.SetSmallUrl(*smallUrlValue);
             activity.SetAssets(assets);
+        }
+
+        if (button1LabelValue && button1UrlValue) {
+            discordpp::ActivityButton button;
+            button.SetLabel(*button1LabelValue);
+            button.SetUrl(*button1UrlValue);
+            activity.AddButton(button);
+        }
+        if (button2LabelValue && button2UrlValue) {
+            discordpp::ActivityButton button;
+            button.SetLabel(*button2LabelValue);
+            button.SetUrl(*button2UrlValue);
+            activity.AddButton(button);
         }
 
         gClient->UpdateRichPresence(std::move(activity), [](const discordpp::ClientResult& result) {
