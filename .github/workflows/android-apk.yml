@@ -41,6 +41,9 @@ jobs:
           yes | sdkmanager --licenses
           sdkmanager "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;27.2.12479018"
 
+      - name: Check SDK extraction script syntax
+        run: python3 -m py_compile tools/extract_discord_aar.py
+
       - name: Compile app sources (SDK-independent check)
         run: gradle --no-daemon assembleDebug
 
