@@ -1,48 +1,61 @@
 # RVNX RPC for Android
 
-An Android Discord Rich Presence configuration app for the RVNX project.
+Android-only Discord Rich Presence controller for the RVNX project.
 
-## Current status
+## What it does
 
-The repository currently contains a **buildable UI prototype**. It saves separate Playing and Streaming presets locally. It does **not yet connect to Discord or publish an activity**.
+- Publishes a **Playing** activity to the signed-in Discord Android app through Discord's official Social SDK Android RPC transport.
+- Lets you set the Discord Application ID, activity name, details, state, timestamps, and image fields.
+- Runs the RPC controller in a foreground service after you tap **Start Playing RPC**. Use **Stop RPC** to clear the activity and stop the service.
+- Saves Playing and Streaming editor presets locally.
+- Does not ask for Discord passwords, passkeys, user tokens, or bot tokens.
 
-The editor currently includes:
-- Separate Application ID and title fields for Playing and Streaming profiles.
-- Details, state, and supported clickable text URLs.
-- Required start date/time and optional end date/time selectors.
-- Large and small image asset keys/URLs, tooltips, and image click URLs.
-- Up to two button labels and URLs per profile.
-- Optional party ID and party size fields for Playing.
-- Separate stream URL, platform, and channel fields for the Streaming profile.
-- Local preset persistence.
+The Streaming editor is retained as a separate preset, but the current Android publisher only sends the supported **Playing** activity type. It will not falsely publish Streaming as Playing.
 
-## Discord protocol compatibility
+## Required official SDK
 
-The official Discord Social SDK supports unauthenticated Rich Presence RPC on Android starting with Social SDK 1.10, when the Discord Android app is installed and signed in and the developer application has a valid Application ID.
+Discord added unauthenticated Android Rich Presence RPC in Social SDK 1.10. The Discord Android app must be installed and signed in on the same phone, and the activity must use a valid Application ID.
 
-Official references:
-- [Setting Rich Presence with the Social SDK](https://discord.com/developers/docs/social-sdk/development-guides/setting-rich-presence)
-- [Social SDK Activity class](https://discord.com/developers/docs/social-sdk/classdiscordpp_1_1Activity.html)
-- [Discord RPC SET_ACTIVITY](https://discord.com/developers/docs/topics/rpc#rpc-events-set-activity)
+The SDK is proprietary and must be downloaded from your own Discord Developer Portal application. It is not included in this repository. The required file inside the C++ SDK archive is:
 
-**Streaming is not guaranteed to be publishable through standard RPC.** The SDK exposes activity type enums, but Discord's RPC SET_ACTIVITY documentation lists Playing, Listening, Watching, and Competing as supported types, not Streaming. RVNX keeps Streaming as a separate configuration profile and must show a compatibility warning rather than falsely report success.
+```
+discord_social_sdk/lib/release/discord_partner_sdk.aar
+```
 
-## Planned integration
+The repository includes a range-download extractor so CI can retrieve only that AAR instead of downloading the entire SDK archive. This works only if Discord's temporary download URL supports HTTP byte-range requests.
 
-1. Integrate the official Discord Social SDK Android package and documented unauthenticated RPC connection.
-2. Validate the Application ID and map supported fields to SDK methods.
-3. Add honest connection state, start/update/stop controls, and SDK error reporting.
-4. Add Android foreground service and reconnection handling within Android and Discord lifecycle limits.
-5. Verify actual display on Discord Android and other clients before claiming each field works.
+### Configure the download secret once
 
-No Discord password, user token, bot token, or OAuth client secret is required for the documented unauthenticated Rich Presence RPC path. OAuth account linking is separate and does not keep a Rich Presence connection alive.
+1. In the Discord Developer Portal, open your application and go to **Discord Social SDK → Downloads**. Choose the C++ SDK package (version 1.10 or newer).
+2. Start the download and obtain its final temporary direct download URL. If the button does not expose it, inspect the download request in your browser's Network panel and copy the final URL. Treat it as a temporary secret.
+3. In this GitHub repository, open **Settings → Secrets and variables → Actions → New repository secret**.
+4. Set the secret name to `DISCORD_SDK_DOWNLOAD_URL` and paste the temporary URL as its value. Do not put the URL in source code, issues, or chat.
+5. Open **Actions → Android APK → Run workflow**.
 
-## Build an APK
+The workflow sends HTTP Range requests and extracts only the AAR member. It deliberately fails if the server does not support partial downloads; it will not silently download the full archive. If Discord's temporary URL expires, replace the secret with a fresh URL and run the workflow again.
 
-Every push to `main`, pull request, or manual workflow run triggers the **Android APK** GitHub Actions workflow. It builds a debug APK and uploads it as an artifact named `rvnx-rpc-debug-apk`.
+The extracted AAR is kept out of Git and is not published separately. It is bundled only into the resulting app build.
 
-Open the repository's **Actions** tab, select a successful run, and download the artifact.
+## Build output
 
-## Device target
+A successful manual workflow run creates a GitHub pre-release containing a direct `.apk` asset:
 
-Initial target: Android 12+ (including Samsung Galaxy M21). Android may stop background work, and Discord may disconnect the RPC endpoint. The final app should attempt supported reconnection and display the real connection state, not promise permanent uptime.
+- Open the repository's **Releases** page.
+- Select the newest **RVNX RPC APK build**.
+- Download `app-debug.apk` directly. No artifact ZIP is required.
+
+The APK is a debug-signed sideload build.
+
+## Implementation notes
+
+- Kotlin foreground service owns the RPC lifecycle and keeps the controller active when the app screen is closed.
+- Native SDK calls and `discordpp::RunCallbacks()` are serialized on the service's worker thread.
+- The Android activity registers itself with `DiscordSocialSdkInit.setEngineActivity`, as required by Discord's Android setup.
+- If the official AAR is absent, the app reports that RPC is unavailable; it does not simulate a successful connection.
+- Android can still terminate a foreground service under exceptional system conditions. Discord presence may also take time to disappear after a process or device shutdown.
+
+## Official documentation
+
+- [Discord Social SDK — Setting Rich Presence](https://discord.com/developers/docs/social-sdk/development-guides/setting-rich-presence)
+- [Discord Social SDK — Android setup](https://discord.com/developers/docs/social-sdk/development-guides/account-linking-on-mobile#android-setup)
+- [Discord Social SDK release notes](https://discord.com/developers/docs/social-sdk/release_notes.html)
