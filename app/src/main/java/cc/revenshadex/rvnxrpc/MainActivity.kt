@@ -313,8 +313,15 @@ class MainActivity : Activity() {
             return
         }
         val name = fields["playing.name"]?.text?.toString()?.trim().orEmpty()
-        if (name.isBlank()) {
-            Toast.makeText(this, "Enter an activity title first.", Toast.LENGTH_LONG).show()
+        if (name.length !in 2..128) {
+            Toast.makeText(this, "Activity title must be 2–128 characters.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val details = fields["playing.details"]?.text?.toString()?.trim().orEmpty()
+        val state = fields["playing.state"]?.text?.toString()?.trim().orEmpty()
+        if ((details.isNotEmpty() && details.length !in 2..128) ||
+            (state.isNotEmpty() && state.length !in 2..128)) {
+            Toast.makeText(this, "Details and State must be empty or 2–128 characters.", Toast.LENGTH_LONG).show()
             return
         }
 
@@ -325,8 +332,8 @@ class MainActivity : Activity() {
             action = DiscordRpcService.ACTION_START
             putExtra(DiscordRpcService.EXTRA_APP_ID, appId)
             putExtra(DiscordRpcService.EXTRA_NAME, name)
-            putExtra(DiscordRpcService.EXTRA_DETAILS, fields["playing.details"]?.text?.toString()?.trim())
-            putExtra(DiscordRpcService.EXTRA_STATE, fields["playing.state"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_DETAILS, details)
+            putExtra(DiscordRpcService.EXTRA_STATE, state)
             putExtra(DiscordRpcService.EXTRA_START_MS, startSeconds * 1000L)
             putExtra(DiscordRpcService.EXTRA_LARGE_IMAGE, fields["playing.large_image"]?.text?.toString()?.trim())
             putExtra(DiscordRpcService.EXTRA_LARGE_TEXT, fields["playing.large_text"]?.text?.toString()?.trim())
