@@ -36,13 +36,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Required by Discord Social SDK's Android RPC transport. Reflection keeps
-        // the preview buildable when the proprietary AAR is absent.
-        runCatching {
-            Class.forName("com.discord.socialsdk.DiscordSocialSdkInit")
-                .getMethod("setEngineActivity", Activity::class.java)
-                .invoke(null, this)
-        }
+        // Register an application-scoped SDK host so closing this screen
+        // does not tie the Discord RPC binding to a destroyed Activity.
+        runCatching { DiscordSdkHostActivity.install(this) }
 
         val scroll = ScrollView(this).apply { setBackgroundColor(backgroundColor) }
         val root = LinearLayout(this).apply {
