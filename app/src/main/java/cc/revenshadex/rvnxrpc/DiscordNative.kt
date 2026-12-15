@@ -30,7 +30,15 @@ internal object DiscordNative {
         largeImage: String?,
         largeText: String?,
         smallImage: String?,
-        smallText: String?
+        smallText: String?,
+        detailsUrl: String?,
+        stateUrl: String?,
+        largeUrl: String?,
+        smallUrl: String?,
+        button1Label: String?,
+        button1Url: String?,
+        button2Label: String?,
+        button2Url: String?
     )
     external fun nativeRunCallbacks()
     external fun nativeClearPresence()
