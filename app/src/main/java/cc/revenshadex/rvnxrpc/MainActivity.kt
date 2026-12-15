@@ -58,6 +58,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Discord's Android SDK must be attached to a real, resumed Activity.
+        sdkHostReady = bindDiscordSdkHost()
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             registerReceiver(rpcStatusReceiver, IntentFilter(DiscordRpcService.ACTION_STATUS), Context.RECEIVER_NOT_EXPORTED)
             registerReceiver(presenceStatusReceiver, IntentFilter(DiscordRpcService.ACTION_PRESENCE_STATUS), Context.RECEIVER_NOT_EXPORTED)
@@ -76,9 +78,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Register an application-scoped SDK host so closing this screen
-        // does not tie the Discord RPC binding to a destroyed Activity.
-        sdkHostReady = runCatching { DiscordSdkHostActivity.install(this) }.isSuccess
+        // Bind the real Android Activity before the native SDK is initialized.
+        sdkHostReady = bindDiscordSdkHost()
 
         val scroll = ScrollView(this).apply { setBackgroundColor(backgroundColor) }
         val root = LinearLayout(this).apply {
@@ -434,6 +435,13 @@ class MainActivity : Activity() {
         editor.apply()
         loadPreset(mode)
     }
+
+    private fun bindDiscordSdkHost(): Boolean = runCatching {
+        Class.forName("com.discord.socialsdk.DiscordSocialSdkInit")
+            .getMethod("setEngineActivity", Activity::class.java)
+            .invoke(null, this)
+        true
+    }.getOrDefault(false)
 
     private fun startPlayingRpc() {
         if (selectedMode() != "playing") {
