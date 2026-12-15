@@ -1,6 +1,7 @@
 package cc.revenshadex.rvnxrpc
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
@@ -39,6 +40,7 @@ class MainActivity : Activity() {
     private lateinit var typeSpinner: Spinner
     private lateinit var presetSlotSpinner: Spinner
     private lateinit var presetNameInput: EditText
+    private lateinit var presenceSpinner: Spinner
     private var sdkHostReady = false
     private val rpcStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -92,10 +94,19 @@ class MainActivity : Activity() {
             14f, Color.rgb(255, 190, 90), true
         )
         statusPanel.addView(statusText)
-        statusPanel.addView(label(
-            "Start RPC publishes a Playing activity only when this APK includes Discord's official Android SDK.",
-            12f, mutedColor, false
-        ))
+        statusPanel.addView(label("DISCORD ONLINE STATUS", 11f, mutedColor, true))
+        presenceSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Online", "Idle", "Do Not Disturb (Busy)", "Invisible"))
+            setSelection(getSharedPreferences("rvnx_rpc_state", MODE_PRIVATE).getInt("presence_status", 0).coerceIn(0, 3))
+            onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    getSharedPreferences("rvnx_rpc_state", MODE_PRIVATE).edit().putInt("presence_status", position).apply()
+                }
+            }
+        }
+        statusPanel.addView(presenceSpinner, marginParams(bottom = 4))
         root.addView(statusPanel, marginParams(bottom = 18))
 
         root.addView(label("ACTIVITY MODE", 12f, mutedColor, true))
@@ -194,11 +205,13 @@ class MainActivity : Activity() {
 
         section(container, "PLAYING — LARGE ARTWORK")
         addField(container, "playing.large_image", "Large image asset key or supported image URL")
+        addAssetPicker(container, "playing.large_image", "SELECT LARGE IMAGE ASSET")
         addField(container, "playing.large_text", "Large image tooltip")
         addField(container, "playing.large_url", "Large image click URL (https://...)")
 
         section(container, "PLAYING — SMALL ARTWORK")
         addField(container, "playing.small_image", "Small image asset key or supported image URL")
+        addAssetPicker(container, "playing.small_image", "SELECT SMALL IMAGE ASSET")
         addField(container, "playing.small_text", "Small image tooltip")
         addField(container, "playing.small_url", "Small image click URL (https://...)")
 
@@ -243,9 +256,11 @@ class MainActivity : Activity() {
 
         section(container, "STREAMING — THUMBNAIL")
         addField(container, "streaming.large_image", "Thumbnail / large image asset key or URL")
+        addAssetPicker(container, "streaming.large_image", "SELECT LARGE IMAGE ASSET")
         addField(container, "streaming.large_text", "Thumbnail tooltip")
         addField(container, "streaming.large_url", "Thumbnail click URL")
         addField(container, "streaming.small_image", "Small image asset key or URL")
+        addAssetPicker(container, "streaming.small_image", "SELECT SMALL IMAGE ASSET")
         addField(container, "streaming.small_text", "Small image tooltip")
         addField(container, "streaming.small_url", "Small image click URL")
 
@@ -279,6 +294,34 @@ class MainActivity : Activity() {
         }
         fields[key] = edit
         parent.addView(edit, marginParams(bottom = 9))
+    }
+
+    private fun addAssetPicker(parent: LinearLayout, key: String, title: String) {
+        parent.addView(actionButton(title) {
+            val mode = if (key.startsWith("playing.")) "playing" else "streaming"
+            val appId = fields["$mode.application_id"]?.text?.toString()?.trim()
+            if (appId.isNullOrBlank() || appId.toLongOrNull() == null) {
+                Toast.makeText(this, "Enter the Application ID first.", Toast.LENGTH_SHORT).show()
+                return@actionButton
+            }
+            val pickerButton = parent.getChildAt(parent.childCount - 1) as? Button
+            pickerButton?.isEnabled = false
+            Thread {
+                val result = DiscordAssetsRepository.fetch(this, appId)
+                runOnUiThread {
+                    pickerButton?.isEnabled = true
+                    result.fold(
+                        onSuccess = { assets ->
+                            if (assets.isEmpty()) Toast.makeText(this, "No uploaded assets found.", Toast.LENGTH_LONG).show()
+                            else AlertDialog.Builder(this).setTitle("Choose Discord asset")
+                                .setItems(assets.toTypedArray()) { _, index -> fields[key]?.setText(assets[index]) }
+                                .setNegativeButton("Cancel", null).show()
+                        },
+                        onFailure = { error -> Toast.makeText(this, error.message ?: "Could not load assets.", Toast.LENGTH_LONG).show() }
+                    )
+                }
+            }.start()
+        }, marginParams(bottom = 9))
     }
 
     private fun addTimeField(parent: LinearLayout, key: String, title: String, optional: Boolean) {
@@ -436,6 +479,7 @@ class MainActivity : Activity() {
             putExtra(DiscordRpcService.EXTRA_BUTTON1_URL, fields["playing.button1_url"]?.text?.toString()?.trim())
             putExtra(DiscordRpcService.EXTRA_BUTTON2_LABEL, fields["playing.button2_label"]?.text?.toString()?.trim())
             putExtra(DiscordRpcService.EXTRA_BUTTON2_URL, fields["playing.button2_url"]?.text?.toString()?.trim())
+            putExtra(DiscordRpcService.EXTRA_PRESENCE_STATUS, presenceSpinner.selectedItemPosition)
         }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             startForegroundService(intent)
