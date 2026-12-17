@@ -36,6 +36,12 @@ The workflow sends HTTP Range requests and extracts only the AAR member. It deli
 
 The extracted AAR is kept out of Git and is not published separately. It is bundled only into the resulting app build.
 
+## In-app Discord website
+
+The RPC screen includes **Open Discord Web Session**, which opens the official Discord website in an Android WebView. The browser keeps ordinary website cookies and DOM storage so a user can stay signed in between visits. Navigation is restricted to HTTPS Discord domains; local file/content access and mixed content are disabled.
+
+This browser uses the normal Android WebView user agent. It does not impersonate a PC client, extract account credentials, or create a Discord gateway connection. The WebView and the Social SDK RPC transport are separate: Android may suspend background web content, so this feature cannot guarantee that the Discord website stays connected or that the account remains Online after Discord's official app is closed. The Android Social SDK still publishes Rich Presence to the signed-in official Discord Android app.
+
 ## Build output
 
 A successful manual workflow run creates a GitHub pre-release containing a direct `.apk` asset:
