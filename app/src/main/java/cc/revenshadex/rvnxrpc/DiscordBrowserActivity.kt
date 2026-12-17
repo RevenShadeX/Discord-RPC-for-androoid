@@ -145,8 +145,10 @@ class DiscordBrowserActivity : Activity() {
                 connectionLabel.text = if (url?.contains("/login") == true) {
                     "Discord login page · Sign in through the official website"
                 } else {
-                    "Discord website loaded · Background connection is not guaranteed"
+                    "Discord website loaded · Your saved session will be available when you return"
                 }
+                // Commit newly issued login/session cookies promptly, not only when leaving the screen.
+                CookieManager.getInstance().flush()
             }
 
             override fun onReceivedError(
@@ -207,6 +209,8 @@ class DiscordBrowserActivity : Activity() {
 
     override fun onDestroy() {
         if (::webView.isInitialized) {
+            // Keep the signed-in website session across Activity destruction and app restarts.
+            CookieManager.getInstance().flush()
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.stopLoading()
             webView.webChromeClient = null
