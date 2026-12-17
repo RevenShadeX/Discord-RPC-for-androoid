@@ -61,6 +61,23 @@ jobs:
         if: env.HAS_SDK_URL == 'true'
         run: gradle --no-daemon clean assembleDebug
 
+      - name: Verify APK package, signature, and checksum
+        if: env.HAS_SDK_URL == 'true'
+        run: |
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          unzip -t "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | tee apk-badging.txt
+          grep -q "package: name='cc.revenshadex.rvnxrpc.debug'" apk-badging.txt
+          sha256sum "$APK" | tee apk-sha256.txt
+          {
+            echo "### APK verification"
+            echo '```'
+            cat apk-sha256.txt
+            grep "^package:" apk-badging.txt
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Publish direct APK download
         if: env.HAS_SDK_URL == 'true'
         uses: softprops/action-gh-release@v2
