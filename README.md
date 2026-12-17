@@ -36,6 +36,12 @@ The workflow sends HTTP Range requests and extracts only the AAR member. It deli
 
 The extracted AAR is kept out of Git and is not published separately. It is bundled only into the resulting app build.
 
+## Rich Presence image troubleshooting
+
+Large and small images are resolved against the **same Discord Developer Portal Application ID used by the activity**. Logging into Discord through OAuth does not fix an incorrect image key or an Application ID mismatch.
+
+See [Rich Presence image troubleshooting](docs/RICH_PRESENCE_IMAGES.md) for the exact upload, asset-picker, external-URL, and cache checks.
+
 ## Build output
 
 A successful manual workflow run creates a GitHub pre-release containing a direct `.apk` asset:
@@ -59,6 +65,5 @@ The APK is a debug-signed sideload build.
 - [Discord Social SDK — Setting Rich Presence](https://discord.com/developers/docs/social-sdk/development-guides/setting-rich-presence)
 - [Discord Social SDK — Android setup](https://discord.com/developers/docs/social-sdk/development-guides/account-linking-on-mobile#android-setup)
 - [Discord Social SDK release notes](https://discord.com/developers/docs/social-sdk/release_notes.html)
-
 
 <!-- CI trigger: build the latest Discord SDK APK. -->
