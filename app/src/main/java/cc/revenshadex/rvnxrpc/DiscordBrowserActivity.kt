@@ -30,7 +30,7 @@ class DiscordBrowserActivity : Activity() {
     private lateinit var connectionLabel: TextView
     private lateinit var progress: ProgressBar
 
-    private val background = Color.rgb(8, 8, 10)
+    private val screenBackground = Color.rgb(8, 8, 10)
     private val panel = Color.rgb(25, 19, 25)
     private val accent = Color.rgb(174, 24, 67)
     private val muted = Color.rgb(177, 164, 177)
@@ -40,7 +40,7 @@ class DiscordBrowserActivity : Activity() {
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(background)
+            setBackgroundColor(screenBackground)
         }
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
