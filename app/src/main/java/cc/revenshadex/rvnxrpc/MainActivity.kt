@@ -119,7 +119,11 @@ class MainActivity : Activity() {
             }
         }
         statusPanel.addView(presenceSpinner, marginParams(bottom = 4))
-        root.addView(statusPanel, marginParams(bottom = 18))
+        root.addView(statusPanel, marginParams(bottom = 12))
+
+        root.addView(actionButton("OPEN DISCORD WEB SESSION") {
+            startActivity(Intent(this, DiscordBrowserActivity::class.java))
+        }, marginParams(bottom = 18))
 
         root.addView(label("ACTIVITY MODE", 12f, mutedColor, true))
         typeSpinner = Spinner(this).apply {
