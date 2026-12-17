@@ -97,7 +97,7 @@ class DiscordBrowserActivity : Activity() {
     @Suppress("SetJavaScriptEnabled")
     private fun configureWebView() {
         CookieManager.getInstance().setAcceptCookie(true)
-        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, false)
 
         webView.settings.apply {
             javaScriptEnabled = true
