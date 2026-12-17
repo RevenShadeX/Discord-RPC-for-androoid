@@ -39,6 +39,15 @@ class DiscordRpcService : Service() {
         const val EXTRA_STATUS = "rpc_status"
         private const val CHANNEL_ID = "rvnx_rpc_status"
         private const val NOTIFICATION_ID = 4711
+        private const val PREFS = "rvnx_rpc_state"
+        private const val KEY_ACTIVE = "service_active"
+        private val persistedKeys = listOf(
+            EXTRA_APP_ID, EXTRA_NAME, EXTRA_DETAILS, EXTRA_STATE, EXTRA_START_MS,
+            EXTRA_LARGE_IMAGE, EXTRA_LARGE_TEXT, EXTRA_SMALL_IMAGE, EXTRA_SMALL_TEXT,
+            EXTRA_DETAILS_URL, EXTRA_STATE_URL, EXTRA_LARGE_URL, EXTRA_SMALL_URL,
+            EXTRA_BUTTON1_LABEL, EXTRA_BUTTON1_URL, EXTRA_BUTTON2_LABEL,
+            EXTRA_BUTTON2_URL, EXTRA_PRESENCE_STATUS
+        )
     }
 
     private var workerThread: HandlerThread? = null
@@ -53,17 +62,22 @@ class DiscordRpcService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopRpc()
-            ACTION_START -> startRpc(intent, startId)
+            ACTION_START -> startRpc(intent, startId, persist = true)
+            null -> {
+                val restored = restoreIntent()
+                if (restored != null) startRpc(restored, startId, persist = false)
+                else stopSelf(startId)
+            }
             else -> stopSelf(startId)
         }
-        return START_NOT_STICKY
+        // Android can recreate this foreground service after reclaiming the process.
+        return if (active) START_STICKY else START_NOT_STICKY
     }
 
-    private fun startRpc(intent: Intent, startId: Int) {
-        if (active) {
-            return
-        }
+    private fun startRpc(intent: Intent, startId: Int, persist: Boolean) {
+        if (active) return
 
+        if (persist) persistIntent(intent)
         val appId = intent.getLongExtra(EXTRA_APP_ID, 0L)
         val name = intent.getStringExtra(EXTRA_NAME).orEmpty()
         val details = intent.getStringExtra(EXTRA_DETAILS)
@@ -83,11 +97,11 @@ class DiscordRpcService : Service() {
         val button2Url = intent.getStringExtra(EXTRA_BUTTON2_URL)
         val presenceStatus = intent.getIntExtra(EXTRA_PRESENCE_STATUS, 0)
 
+        active = true
         sendStatus("STARTING")
         startForeground(NOTIFICATION_ID, notification("Connecting to Discord…"))
         workerThread = HandlerThread("RVNX-Discord-RPC").also { it.start() }
         worker = Handler(workerThread!!.looper)
-        active = true
 
         DiscordNative.statusListener = { success, message ->
             sendBroadcast(Intent(ACTION_PRESENCE_STATUS).setPackage(packageName)
@@ -125,6 +139,49 @@ class DiscordRpcService : Service() {
         }
     }
 
+    private fun persistIntent(intent: Intent) {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val editor = prefs.edit().putBoolean(KEY_ACTIVE, true)
+        for (key in persistedKeys) {
+            when (val value = intent.extras?.get(key)) {
+                is String -> editor.putString(key, value)
+                is Long -> editor.putLong(key, value)
+                is Int -> editor.putInt(key, value)
+                else -> editor.remove(key)
+            }
+        }
+        editor.apply()
+    }
+
+    private fun restoreIntent(): Intent? {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_ACTIVE, false)) return null
+        val appId = prefs.getLong(EXTRA_APP_ID, 0L)
+        val name = prefs.getString(EXTRA_NAME, null) ?: return null
+        if (appId <= 0L || name.isBlank()) return null
+        return Intent(this, DiscordRpcService::class.java).apply {
+            action = ACTION_START
+            putExtra(EXTRA_APP_ID, appId)
+            putExtra(EXTRA_NAME, name)
+            putExtra(EXTRA_DETAILS, prefs.getString(EXTRA_DETAILS, null))
+            putExtra(EXTRA_STATE, prefs.getString(EXTRA_STATE, null))
+            putExtra(EXTRA_START_MS, prefs.getLong(EXTRA_START_MS, System.currentTimeMillis()))
+            putExtra(EXTRA_LARGE_IMAGE, prefs.getString(EXTRA_LARGE_IMAGE, null))
+            putExtra(EXTRA_LARGE_TEXT, prefs.getString(EXTRA_LARGE_TEXT, null))
+            putExtra(EXTRA_SMALL_IMAGE, prefs.getString(EXTRA_SMALL_IMAGE, null))
+            putExtra(EXTRA_SMALL_TEXT, prefs.getString(EXTRA_SMALL_TEXT, null))
+            putExtra(EXTRA_DETAILS_URL, prefs.getString(EXTRA_DETAILS_URL, null))
+            putExtra(EXTRA_STATE_URL, prefs.getString(EXTRA_STATE_URL, null))
+            putExtra(EXTRA_LARGE_URL, prefs.getString(EXTRA_LARGE_URL, null))
+            putExtra(EXTRA_SMALL_URL, prefs.getString(EXTRA_SMALL_URL, null))
+            putExtra(EXTRA_BUTTON1_LABEL, prefs.getString(EXTRA_BUTTON1_LABEL, null))
+            putExtra(EXTRA_BUTTON1_URL, prefs.getString(EXTRA_BUTTON1_URL, null))
+            putExtra(EXTRA_BUTTON2_LABEL, prefs.getString(EXTRA_BUTTON2_LABEL, null))
+            putExtra(EXTRA_BUTTON2_URL, prefs.getString(EXTRA_BUTTON2_URL, null))
+            putExtra(EXTRA_PRESENCE_STATUS, prefs.getInt(EXTRA_PRESENCE_STATUS, 0))
+        }
+    }
+
     private fun pumpCallbacks() {
         if (!active) return
         worker?.post {
@@ -135,15 +192,17 @@ class DiscordRpcService : Service() {
     }
 
     private fun stopRpc() {
+        active = false
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+            .putBoolean(KEY_ACTIVE, false).remove("status").apply()
         val handler = worker
         if (handler == null) {
-            active = false
+            sendStatus("STOPPED")
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
             return
         }
 
-        active = false
         handler.removeCallbacksAndMessages(null)
         handler.post {
             runCatching { DiscordNative.nativeClearPresence() }
@@ -170,7 +229,7 @@ class DiscordRpcService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun sendStatus(value: String) {
-        getSharedPreferences("rvnx_rpc_state", MODE_PRIVATE).edit().putString("status", value).apply()
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("status", value).apply()
         sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName).putExtra(EXTRA_STATUS, value))
     }
 
