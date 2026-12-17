@@ -188,7 +188,10 @@ class DiscordBrowserActivity : Activity() {
     }
 
     override fun onPause() {
-        if (::webView.isInitialized) webView.onPause()
+        if (::webView.isInitialized) {
+            webView.onPause()
+            CookieManager.getInstance().flush()
+        }
         super.onPause()
     }
 
