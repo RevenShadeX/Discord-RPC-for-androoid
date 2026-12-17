@@ -108,17 +108,22 @@ class DiscordRpcService : Service() {
                 .putExtra(EXTRA_STATUS_RESULT, if (success) "OK" else message))
         }
         DiscordNative.resultListener = { success, message ->
-            val status = if (success) "SDK WORKING" else "SDK ERROR: $message"
-            sendStatus(if (success) "SDK WORKING" else "SDK ERROR")
+            val status = if (success) "SDK WORKING" else "SDK ERROR"
+            val diagnostic = "$status | $message"
+            sendStatus(diagnostic)
             getSystemService(NotificationManager::class.java)
-                .notify(NOTIFICATION_ID, notification(status))
+                .notify(NOTIFICATION_ID, notification(diagnostic))
         }
 
         worker?.post {
+            android.util.Log.i("RVNXDiscord", "RPC start app_id=$appId large_image=${largeImage ?: "<none>"} small_image=${smallImage ?: "<none>"}")
             val initialized = runCatching { DiscordNative.nativeInitialize(appId) }.getOrDefault(false)
             if (!initialized) {
+                val diagnostic = "Discord RPC initialization failed | app_id=$appId"
+                android.util.Log.e("RVNXDiscord", diagnostic)
+                sendStatus(diagnostic)
                 getSystemService(NotificationManager::class.java)
-                    .notify(NOTIFICATION_ID, notification("Discord RPC could not initialize. Check Discord and the Application ID."))
+                    .notify(NOTIFICATION_ID, notification(diagnostic))
                 worker?.postDelayed({ stopRpc() }, 1200)
                 return@post
             }
@@ -132,8 +137,11 @@ class DiscordRpcService : Service() {
                     button1Label, button1Url, button2Label, button2Url
                 )
             }.onFailure {
+                val diagnostic = "Presence update threw: ${it.message ?: "unknown error"}"
+                android.util.Log.e("RVNXDiscord", diagnostic, it)
+                sendStatus(diagnostic)
                 getSystemService(NotificationManager::class.java)
-                    .notify(NOTIFICATION_ID, notification("Presence update failed: ${it.message ?: "unknown error"}"))
+                    .notify(NOTIFICATION_ID, notification(diagnostic))
             }
             pumpCallbacks()
         }
