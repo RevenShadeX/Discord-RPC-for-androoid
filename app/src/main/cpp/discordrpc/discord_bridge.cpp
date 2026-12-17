@@ -43,6 +43,7 @@ std::optional<std::string> toOptionalString(JNIEnv* env, jstring value) {
 }
 
 void postResult(jint operation, bool success, const std::string& message) {
+    __android_log_print(success ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, kTag, "operation=%d success=%s result=%s", operation, success ? "true" : "false", message.c_str());
     if (!gVm || !gCallbackClass || !gCallbackMethod) return;
     JNIEnv* env = nullptr;
     bool attached = false;
@@ -87,6 +88,7 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeInitialize(JNIEnv*, jobject, jlo
         }
         gApplicationId = static_cast<uint64_t>(applicationId);
         gClient->SetApplicationId(gApplicationId);
+        __android_log_print(ANDROID_LOG_INFO, kTag, "Initialized Discord client app_id=%llu", static_cast<unsigned long long>(gApplicationId));
         return JNI_TRUE;
     } catch (...) {
         gClient.reset();
@@ -124,6 +126,9 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeUpdatePresence(
         postResult(kUpdateOperation, false, "Discord RPC client is not initialized.");
         return;
     }
+    const std::string largeImageKey = largeImageValue.value_or("<none>");
+    const std::string smallImageKey = smallImageValue.value_or("<none>");
+    __android_log_print(ANDROID_LOG_INFO, kTag, "Submitting activity app_id=%llu name=%s large_image=%s small_image=%s", static_cast<unsigned long long>(gApplicationId), activityName.c_str(), largeImageKey.c_str(), smallImageKey.c_str());
     try {
         discordpp::Activity activity;
         activity.SetType(discordpp::ActivityTypes::Playing);
@@ -164,11 +169,13 @@ Java_cc_revenshadex_rvnxrpc_DiscordNative_nativeUpdatePresence(
             activity.AddButton(button);
         }
 
-        gClient->UpdateRichPresence(std::move(activity), [](const discordpp::ClientResult& result) {
-            postResult(kUpdateOperation, result.Successful(), result.Successful() ? "Presence update accepted." : result.Error());
+        const auto appIdForResult = gApplicationId;
+        gClient->UpdateRichPresence(std::move(activity), [appIdForResult, largeImageKey, smallImageKey](const discordpp::ClientResult& result) {
+            const std::string message = std::string(result.Successful() ? "Presence update accepted" : "Presence update rejected") + " | app_id=" + std::to_string(appIdForResult) + " | large_image=" + largeImageKey + " | small_image=" + smallImageKey + (result.Successful() ? "" : " | sdk_error=" + result.Error());
+            postResult(kUpdateOperation, result.Successful(), message);
         });
     } catch (...) {
-        postResult(kUpdateOperation, false, "Discord rejected the activity update.");
+        postResult(kUpdateOperation, false, "Discord activity submission threw an exception | app_id=" + std::to_string(gApplicationId) + " | large_image=" + largeImageKey);
     }
 }
 
